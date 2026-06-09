@@ -38,6 +38,7 @@ interface GameState {
   wrongChoices: number;
   knowledgePoints: number;
   rescuedTeammates: number;
+  rescuedTeammateIds: string[];
   exploredRooms: string[];
   rating: RatingGrade | null;
   quizRecords: QuizRecord[];
@@ -101,6 +102,7 @@ const initialState: GameState = {
   wrongChoices: 0,
   knowledgePoints: 0,
   rescuedTeammates: 0,
+  rescuedTeammateIds: [],
   exploredRooms: [],
   rating: null,
   quizRecords: [],
@@ -113,8 +115,8 @@ const initialState: GameState = {
 const BADGE_CONDITIONS: Record<string, (state: GameState) => boolean> = {
   'survivalMaster': (s) => s.score >= 800,
   'knowledgeExpert': (s) => s.knowledgePoints >= 5,
-  'teamLeader': (s) => s.rescuedTeammates >= 3,
-  'firstAidExpert': (s) => s.rescuedTeammates >= 2,
+  'teamLeader': (s) => s.rescuedTeammateIds.length >= 3,
+  'firstAidExpert': (s) => s.rescuedTeammateIds.length >= 2,
   'quickResponse': (s) => s.consecutiveCorrectAnswers >= 5,
   'perfectClear': (s) => s.wrongChoices === 0 && s.correctChoices >= 5,
   'explorer': (s) => s.exploredRooms.length >= 6,
@@ -136,12 +138,12 @@ export const useGameStore = create<GameState & GameActions>()(
         const scenarioItems = existingCollectedItems.filter(c => c.scenario === scenario);
         
         const playerState = localStorage.getItem('player-storage');
-        let rescuedCount = 0;
+        let rescuedIds: string[] = [];
         if (playerState) {
           try {
             const parsed = JSON.parse(playerState);
             if (parsed.state && parsed.state.rescuedTeammateIds) {
-              rescuedCount = parsed.state.rescuedTeammateIds.length;
+              rescuedIds = parsed.state.rescuedTeammateIds;
             }
           } catch (e) {
             console.error('Failed to parse player state:', e);
@@ -165,7 +167,8 @@ export const useGameStore = create<GameState & GameActions>()(
           correctChoices: 0,
           wrongChoices: 0,
           knowledgePoints: 0,
-          rescuedTeammates: rescuedCount,
+          rescuedTeammates: rescuedIds.length,
+          rescuedTeammateIds: rescuedIds,
           exploredRooms: ['classroom'],
           rating: null,
           quizRecords: [],
@@ -349,22 +352,15 @@ export const useGameStore = create<GameState & GameActions>()(
       },
 
       rescueTeammate: (teammateId) => {
-        const playerState = localStorage.getItem('player-storage');
-        let rescuedIds: string[] = [];
-        if (playerState) {
-          try {
-            const parsed = JSON.parse(playerState);
-            if (parsed.state && parsed.state.rescuedTeammateIds) {
-              rescuedIds = parsed.state.rescuedTeammateIds;
-            }
-          } catch (e) {
-            console.error('Failed to parse player state:', e);
-          }
-        }
-        if (rescuedIds.includes(teammateId)) {
+        const { rescuedTeammateIds } = get();
+        if (rescuedTeammateIds.includes(teammateId)) {
           return;
         }
-        set((state) => ({ rescuedTeammates: state.rescuedTeammates + 1 }));
+        set((state) => ({
+          rescuedTeammateIds: [...state.rescuedTeammateIds, teammateId],
+          rescuedTeammates: state.rescuedTeammates + 1,
+        }));
+        get().checkAndUnlockBadges();
       },
 
       setRating: (rating) => {
@@ -401,6 +397,7 @@ export const useGameStore = create<GameState & GameActions>()(
         wrongChoices: state.wrongChoices,
         knowledgePoints: state.knowledgePoints,
         rescuedTeammates: state.rescuedTeammates,
+        rescuedTeammateIds: state.rescuedTeammateIds,
         exploredRooms: state.exploredRooms,
         rating: state.rating,
         quizRecords: state.quizRecords,

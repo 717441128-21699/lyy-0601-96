@@ -204,12 +204,11 @@ export default function InventoryGrid() {
 
   const gridItems = useMemo(() => {
     const slots: Array<{ item: Item; quantity: number; inventoryItem: InventoryItem } | null> = Array(9).fill(null);
-    inventory.forEach((invItem, index) => {
-      if (index < 9) {
-        const itemData = getItemById(invItem.itemId);
-        if (itemData) {
-          slots[index] = { item: itemData, quantity: invItem.quantity, inventoryItem: invItem };
-        }
+    const displayItems = inventory.slice(0, 9);
+    displayItems.forEach((invItem, index) => {
+      const itemData = getItemById(invItem.itemId);
+      if (itemData) {
+        slots[index] = { item: itemData, quantity: invItem.quantity, inventoryItem: invItem };
       }
     });
     return slots;
@@ -313,7 +312,14 @@ export default function InventoryGrid() {
           </motion.div>
 
           <div className="mt-4 flex items-center justify-between text-sm text-gray-500 dark:text-gray-400">
-            <span>背包容量: {inventory.length}/9</span>
+            <span>
+              背包容量: {inventory.length}/9
+              {inventory.length > 9 && (
+                <span className="ml-2 text-primary-500 font-medium">
+                  (更多... 请前往详情页查看)
+                </span>
+              )}
+            </span>
             <Badge variant="info" size="sm">
               点击物品查看详情
             </Badge>

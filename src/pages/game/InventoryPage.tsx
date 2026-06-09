@@ -38,6 +38,16 @@ const getRoomName = (roomId: string) => {
   return roomNames[roomId] || roomId;
 };
 
+const formatTime = (timestamp: number) => {
+  const date = new Date(timestamp);
+  return date.toLocaleString('zh-CN', {
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+};
+
 interface ItemDetailModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -51,16 +61,6 @@ interface ItemDetailModalProps {
 
 function ItemDetailModal({ isOpen, onClose, item, inventoryItem, onUse, collectedAt, roomId, scenario }: ItemDetailModalProps) {
   if (!item || !inventoryItem) return null;
-
-  const formatTime = (timestamp: number) => {
-    const date = new Date(timestamp);
-    return date.toLocaleString('zh-CN', {
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  };
 
   const getEffectLabel = (type: string) => {
     const labels: Record<string, string> = {
@@ -246,13 +246,17 @@ export default function InventoryPage() {
   };
 
   const groupedInventory = useMemo(() => {
-    const groups: Record<string, InventoryItemWithDetails[]> = {};
+    const groups: Record<string, Record<string, InventoryItemWithDetails[]>> = {};
     inventoryWithDetails.forEach(item => {
       const scenario = item.inventoryItem.scenario || 'unknown';
+      const roomId = item.inventoryItem.roomId || 'unknown';
       if (!groups[scenario]) {
-        groups[scenario] = [];
+        groups[scenario] = {};
       }
-      groups[scenario].push(item);
+      if (!groups[scenario][roomId]) {
+        groups[scenario][roomId] = [];
+      }
+      groups[scenario][roomId].push(item);
     });
     return groups;
   }, [inventoryWithDetails]);
@@ -333,62 +337,92 @@ export default function InventoryPage() {
           </CardHeader>
           <CardContent>
             <div className="space-y-6">
-              {Object.entries(groupedInventory).map(([scenario, items], groupIndex) => (
-                <div key={scenario}>
-                  <div className="flex items-center gap-2 mb-3">
-                    <span className="text-lg">📋</span>
-                    <h3 className="font-semibold text-gray-900 dark:text-white">
-                      {scenarioNameMap[scenario] || scenario || '未指定剧本'}
-                    </h3>
-                    <Badge variant="secondary" size="sm">
-                      {items.length} 件
-                    </Badge>
-                  </div>
-                  <div className="space-y-3 ml-4">
-                    {items.map(({ item, inventoryItem }, index) => {
-                      const collectedInfo = getCollectedInfo(item.id, inventoryItem.scenario);
-                      return (
-                        <motion.div
-                          key={`${scenario}-${item.id}`}
-                          initial={{ x: -20, opacity: 0 }}
-                          animate={{ x: 0, opacity: 1 }}
-                          transition={{ delay: groupIndex * 0.1 + index * 0.05 }}
-                          onClick={() => handleItemClick({ item, inventoryItem })}
-                          className="flex items-center gap-4 p-4 bg-gray-50 dark:bg-dark-800 rounded-xl cursor-pointer hover:bg-gray-100 dark:hover:bg-dark-700 transition-colors"
-                        >
-                          <span className="text-3xl">{item.emoji}</span>
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-2">
-                              <span className="font-semibold text-gray-900 dark:text-white">{item.name}</span>
-                              <span className="text-xs text-gray-500 dark:text-gray-400">x{inventoryItem.quantity}</span>
-                            </div>
-                            <p className="text-sm text-gray-500 dark:text-gray-400 truncate mt-1">{item.description}</p>
-                            <div className="flex items-center gap-4 mt-2">
-                              <div className="flex-1">
-                                <ProgressBar
-                                  value={inventoryItem.quantity}
-                                  max={item.maxStack}
-                                  size="sm"
-                                  color="primary"
-                                />
-                              </div>
+              {Object.entries(groupedInventory).map(([scenario, rooms], scenarioIndex) => {
+                const scenarioItemCount = Object.values(rooms).flat().length;
+                const scenarioUniqueItems = new Set(Object.values(rooms).flat().map(i => i.item.id)).size;
+                const scenarioTotalPossible = items.length;
+
+                return (
+                  <div key={scenario}>
+                    <div className="flex items-center gap-2 mb-3">
+                      <span className="text-lg">📋</span>
+                      <h3 className="font-semibold text-gray-900 dark:text-white">
+                        {scenarioNameMap[scenario] || scenario || '未指定剧本'}
+                      </h3>
+                      <Badge variant="secondary" size="sm">
+                        {scenarioItemCount} 件
+                      </Badge>
+                      <Badge variant="info" size="sm">
+                        收集进度: {scenarioUniqueItems}/{scenarioTotalPossible}
+                      </Badge>
+                    </div>
+                    <div className="space-y-4 ml-4">
+                      {Object.entries(rooms).map(([roomId, roomItems], roomIndex) => {
+                        const roomItemCount = roomItems.length;
+                        const roomUniqueItems = new Set(roomItems.map(i => i.item.id)).size;
+
+                        return (
+                          <div key={roomId} className="ml-2">
+                            <div className="flex items-center gap-2 mb-2">
+                              <MapPin className="w-4 h-4 text-primary-500" />
+                              <h4 className="font-medium text-gray-700 dark:text-gray-300">
+                                {getRoomName(roomId)}
+                              </h4>
+                              <Badge variant="secondary" size="sm">
+                                {roomItemCount} 件
+                              </Badge>
                               <span className="text-xs text-gray-400 dark:text-gray-500">
-                                {inventoryItem.quantity}/{item.maxStack}
+                                ({roomUniqueItems} 种)
                               </span>
                             </div>
-                            {collectedInfo?.roomId && (
-                              <div className="flex items-center gap-1 mt-2 text-xs text-gray-400 dark:text-gray-500">
-                                <MapPin className="w-3 h-3" />
-                                <span>获取地点: {getRoomName(collectedInfo.roomId)}</span>
-                              </div>
-                            )}
+                            <div className="space-y-2 ml-6">
+                              {roomItems.map(({ item, inventoryItem }, itemIndex) => {
+                                const collectedInfo = getCollectedInfo(item.id, inventoryItem.scenario);
+                                return (
+                                  <motion.div
+                                    key={`${scenario}-${roomId}-${inventoryItem.acquiredAt}`}
+                                    initial={{ x: -20, opacity: 0 }}
+                                    animate={{ x: 0, opacity: 1 }}
+                                    transition={{ delay: scenarioIndex * 0.1 + roomIndex * 0.05 + itemIndex * 0.03 }}
+                                    onClick={() => handleItemClick({ item, inventoryItem })}
+                                    className="flex items-center gap-4 p-3 bg-gray-50 dark:bg-dark-800 rounded-xl cursor-pointer hover:bg-gray-100 dark:hover:bg-dark-700 transition-colors"
+                                  >
+                                    <span className="text-2xl">{item.emoji}</span>
+                                    <div className="flex-1 min-w-0">
+                                      <div className="flex items-center gap-2">
+                                        <span className="font-medium text-gray-900 dark:text-white">{item.name}</span>
+                                        <span className="text-xs text-gray-500 dark:text-gray-400">x{inventoryItem.quantity}</span>
+                                      </div>
+                                      <p className="text-xs text-gray-500 dark:text-gray-400 truncate mt-0.5">{item.description}</p>
+                                      <div className="flex items-center gap-4 mt-1">
+                                        <div className="flex-1">
+                                          <ProgressBar
+                                            value={inventoryItem.quantity}
+                                            max={item.maxStack}
+                                            size="sm"
+                                            color="primary"
+                                          />
+                                        </div>
+                                        <span className="text-xs text-gray-400 dark:text-gray-500">
+                                          {inventoryItem.quantity}/{item.maxStack}
+                                        </span>
+                                      </div>
+                                      <div className="flex items-center gap-1 mt-1 text-xs text-gray-400 dark:text-gray-500">
+                                        <Clock className="w-3 h-3" />
+                                        <span>{formatTime(inventoryItem.acquiredAt)}</span>
+                                      </div>
+                                    </div>
+                                  </motion.div>
+                                );
+                              })}
+                            </div>
                           </div>
-                        </motion.div>
-                      );
-                    })}
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </CardContent>
         </Card>

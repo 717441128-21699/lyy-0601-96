@@ -105,10 +105,15 @@ export default function Result() {
     totalItemsCollected,
     checkAndUnlockBadges,
     exploredRooms,
+    rescuedTeammateIds: gameRescuedIds,
   } = useGameStore();
 
-  const { resetPlayer, teammates, itemsUsed, rescuedTeammateIds } = usePlayerStore();
-  const { badges, classRankings, loadAllData, questions, getItemsByRoom } = useDataStore();
+  const { resetPlayer, teammates, itemsUsed, rescuedTeammateIds: playerRescuedIds } = usePlayerStore();
+
+  const rescuedTeammateIds = gameRescuedIds.length > playerRescuedIds.length
+    ? gameRescuedIds
+    : playerRescuedIds;
+  const { badges, classRankings, loadAllData, questions, getItemsByRoom, getRoomsByScenario, getItemsByScenarioAndRoom, getItemById } = useDataStore();
 
   useEffect(() => {
     loadAllData();
@@ -264,13 +269,48 @@ export default function Result() {
     return badges.map((badge: BadgeType) => {
       const unlockedRecord = unlockedBadges.find(b => b.badgeId === badge.id);
       const shouldBeUnlocked = badgeConditions[badge.id] ?? false;
+      const isUnlocked = shouldBeUnlocked || !!unlockedRecord;
       return {
         ...badge,
-        unlocked: shouldBeUnlocked || !!unlockedRecord,
+        isUnlocked,
         unlockedAt: unlockedRecord?.unlockedAt,
       };
     });
   }, [badges, unlockedBadges, score, knowledgePoints, actualRescuedCount, maxConsecutiveCorrect, wrongChoices, correctChoices, exploredRooms, scenarioItemCount]);
+
+  const unlockedCount = useMemo(() => {
+    return badgesWithStatus.filter(b => b.isUnlocked).length;
+  }, [badgesWithStatus]);
+
+  const itemsByScenarioAndRoom = useMemo(() => {
+    const result: Record<string, Record<string, {
+      collected: string[];
+      total: string[];
+      collectedCount: number;
+      totalCount: number;
+    }>> = {};
+    
+    (['earthquake', 'rainstorm', 'fire'] as const).forEach(scenario => {
+      result[scenario] = {};
+      const scenarioRooms = getRoomsByScenario(scenario);
+      
+      scenarioRooms.forEach(room => {
+        const roomItems = getItemsByScenarioAndRoom(scenario, room.id);
+        const collectedInRoom = collectedItems
+          .filter(c => c.scenario === scenario && c.roomId === room.id)
+          .map(c => c.itemId);
+        
+        result[scenario][room.id] = {
+          collected: collectedInRoom,
+          total: roomItems.map(i => i.id),
+          collectedCount: collectedInRoom.length,
+          totalCount: roomItems.length,
+        };
+      });
+    });
+    
+    return result;
+  }, [collectedItems, getRoomsByScenario, getItemsByScenarioAndRoom]);
 
   const itemCollectionStats = useMemo(() => {
     const stats: Record<string, { collected: number; total: number; items: Array<{ itemId: string; name: string; emoji: string; collected: boolean; collectedAt?: number }> }> = {};
@@ -549,18 +589,18 @@ export default function Result() {
                 <Medal className="w-5 h-5 text-yellow-500" />
                 {isPreview ? '徽章解锁进度' : '徽章墙'}
               </CardTitle>
-              <CardDescription>已解锁 {unlockedBadges.length} / {badges.length} 个徽章</CardDescription>
+              <CardDescription>已解锁 {unlockedCount} / {badges.length} 个徽章</CardDescription>
             </CardHeader>
             <CardContent>
               <div className="grid grid-cols-4 gap-3">
-                {badgesWithStatus.map((badge: BadgeType & { unlocked: boolean; unlockedAt?: number }, index: number) => (
+                {badgesWithStatus.map((badge, index: number) => (
                   <motion.div
                     key={badge.id}
                     initial={{ scale: 0, opacity: 0 }}
                     animate={{ 
                       scale: 1, 
                       opacity: 1,
-                      boxShadow: badge.unlocked 
+                      boxShadow: badge.isUnlocked 
                         ? ['0 0 0 rgba(234, 179, 8, 0)', '0 0 20px rgba(234, 179, 8, 0.5)', '0 0 0 rgba(234, 179, 8, 0)']
                         : '0 0 0 rgba(0, 0, 0, 0)'
                     }}
@@ -569,18 +609,18 @@ export default function Result() {
                       type: 'spring',
                       boxShadow: {
                         duration: 2,
-                        repeat: badge.unlocked ? Infinity : 0,
+                        repeat: badge.isUnlocked ? Infinity : 0,
                         repeatType: 'reverse',
                       }
                     }}
                     className={cn(
                       'relative group aspect-square rounded-xl flex flex-col items-center justify-center p-2 transition-all duration-300 cursor-pointer',
-                      badge.unlocked
+                      badge.isUnlocked
                         ? 'bg-gradient-to-br from-yellow-50 to-amber-100 dark:from-yellow-900/30 dark:to-amber-900/30 border-2 border-yellow-400 dark:border-yellow-600 shadow-lg hover:scale-105'
                         : 'bg-gray-100 dark:bg-dark-800 border-2 border-gray-200 dark:border-dark-700 opacity-60 hover:opacity-80'
                     )}
                   >
-                    {badge.unlocked && (
+                    {badge.isUnlocked && (
                       <motion.div
                         initial={{ opacity: 0, scale: 0.8 }}
                         animate={{ opacity: 1, scale: 1 }}
@@ -592,22 +632,22 @@ export default function Result() {
                     )}
                     
                     <motion.span
-                      animate={badge.unlocked ? {
+                      animate={badge.isUnlocked ? {
                         scale: [1, 1.1, 1],
                       } : {}}
                       transition={{
                         duration: 2,
-                        repeat: badge.unlocked ? Infinity : 0,
+                        repeat: badge.isUnlocked ? Infinity : 0,
                         repeatType: 'reverse',
                       }}
-                      className={cn('text-3xl relative z-10', !badge.unlocked && 'grayscale')}
+                      className={cn('text-3xl relative z-10', !badge.isUnlocked && 'grayscale')}
                     >
                       {badge.icon}
                     </motion.span>
                     
                     <span className={cn(
                       'text-xs font-medium mt-1 text-center truncate w-full relative z-10',
-                      badge.unlocked ? 'text-yellow-700 dark:text-yellow-400' : 'text-gray-500 dark:text-gray-400'
+                      badge.isUnlocked ? 'text-yellow-700 dark:text-yellow-400' : 'text-gray-500 dark:text-gray-400'
                     )}>
                       {badge.name}
                     </span>
@@ -615,7 +655,7 @@ export default function Result() {
                     <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-48 p-3 bg-gray-900 text-white text-xs rounded-lg opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-50 shadow-xl">
                       <p className="font-semibold text-sm mb-1">{badge.name}</p>
                       <p className="text-gray-300 mb-2">{badge.description}</p>
-                      {badge.unlocked ? (
+                      {badge.isUnlocked ? (
                         <>
                           <p className="text-green-400 font-medium flex items-center gap-1">
                             <CheckCircle2 className="w-3 h-3" />
@@ -623,7 +663,7 @@ export default function Result() {
                           </p>
                           {badge.unlockedAt && (
                             <p className="text-gray-400 mt-1 text-xs">
-                              解锁时间：{formatTime(badge.unlockedAt)}
+                              解锁于 {formatTime(badge.unlockedAt)}
                             </p>
                           )}
                         </>
@@ -709,61 +749,115 @@ export default function Result() {
               <CardDescription>共收集 {totalItemsCollected} 件物资</CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="space-y-4 max-h-80 overflow-y-auto">
-                {Object.entries(itemCollectionStats).length > 0 ? (
-                  Object.entries(itemCollectionStats).map(([roomId, stats], roomIndex) => (
+              <div className="space-y-6 max-h-96 overflow-y-auto">
+                {(Object.entries(itemsByScenarioAndRoom) as [string, Record<string, { collected: string[]; total: string[]; collectedCount: number; totalCount: number }>][]).map(([scenario, rooms], scenarioIndex) => {
+                  const scenarioNameMap: Record<string, string> = {
+                    earthquake: '地震逃生',
+                    rainstorm: '暴雨防灾',
+                    fire: '火灾逃生',
+                  };
+                  const scenarioIconMap: Record<string, string> = {
+                    earthquake: '🌋',
+                    rainstorm: '🌧️',
+                    fire: '🔥',
+                  };
+                  const scenarioCollected = Object.values(rooms).reduce((sum, r) => sum + r.collectedCount, 0);
+                  const scenarioTotal = Object.values(rooms).reduce((sum, r) => sum + r.totalCount, 0);
+                  const hasAnyItems = scenarioTotal > 0;
+                  
+                  if (!hasAnyItems) return null;
+                  
+                  return (
                     <motion.div
-                      key={roomId}
+                      key={scenario}
                       initial={{ opacity: 0, y: 10 }}
                       animate={{ opacity: 1, y: 0 }}
-                      transition={{ delay: roomIndex * 0.1 }}
-                      className="p-4 bg-gray-50 dark:bg-dark-800 rounded-xl border border-gray-200 dark:border-dark-700"
+                      transition={{ delay: scenarioIndex * 0.1 }}
+                      className="space-y-3"
                     >
-                      <div className="flex items-center justify-between mb-3">
+                      <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
-                          <MapPin className="w-4 h-4 text-primary-500" />
-                          <span className="font-semibold text-gray-900 dark:text-white">
-                            {roomNameMap[roomId] || roomId}
+                          <span className="text-xl">{scenarioIconMap[scenario]}</span>
+                          <span className="font-bold text-gray-900 dark:text-white text-lg">
+                            {scenarioNameMap[scenario]}
                           </span>
                         </div>
-                        <Badge variant={stats.collected === stats.total ? 'success' : 'info'} size="sm">
-                          {stats.collected}/{stats.total}
+                        <Badge variant={scenarioCollected === scenarioTotal ? 'success' : 'info'}>
+                          总进度 {scenarioCollected}/{scenarioTotal}
                         </Badge>
                       </div>
-                      <div className="grid grid-cols-3 gap-2">
-                        {stats.items.map((item, itemIndex) => (
-                          <motion.div
-                            key={item.itemId}
-                            initial={{ scale: 0 }}
-                            animate={{ scale: 1 }}
-                            transition={{ delay: roomIndex * 0.1 + itemIndex * 0.05 }}
-                            className={cn(
-                              'flex flex-col items-center p-2 rounded-lg text-center transition-all',
-                              item.collected
-                                ? 'bg-primary-50 dark:bg-primary-900/20 border border-primary-200 dark:border-primary-800'
-                                : 'bg-gray-100 dark:bg-dark-700 opacity-50'
-                            )}
-                          >
-                            <span className={cn('text-2xl', !item.collected && 'grayscale')}>
-                              {item.emoji}
-                            </span>
-                            <span className="text-xs text-gray-600 dark:text-gray-400 mt-1 truncate w-full">
-                              {item.name}
-                            </span>
-                            {item.collected && item.collectedAt && (
-                              <span className="text-xs text-primary-500 mt-0.5">
-                                {formatTime(item.collectedAt)}
-                              </span>
-                            )}
-                            {!item.collected && (
-                              <XCircle className="w-3 h-3 text-gray-400 mt-1" />
-                            )}
-                          </motion.div>
-                        ))}
+                      
+                      <div className="space-y-2 pl-4">
+                        {(Object.entries(rooms) as [string, { collected: string[]; total: string[]; collectedCount: number; totalCount: number }][]).map(([roomId, roomStats], roomIndex) => {
+                          if (roomStats.totalCount === 0) return null;
+                          
+                          const uncollected = roomStats.total.filter(id => !roomStats.collected.includes(id));
+                          const isComplete = roomStats.collectedCount === roomStats.totalCount;
+                          
+                          const collectedWithEmoji = roomStats.collected.map(itemId => {
+                            const item = getItemById(itemId);
+                            return item ? `${item.emoji}` : '📦';
+                          });
+                          
+                          const uncollectedWithEmoji = uncollected.map(itemId => {
+                            const item = getItemById(itemId);
+                            return item ? `${item.emoji}` : '📦';
+                          });
+                          
+                          return (
+                            <motion.div
+                              key={roomId}
+                              initial={{ opacity: 0, x: -10 }}
+                              animate={{ opacity: 1, x: 0 }}
+                              transition={{ delay: scenarioIndex * 0.1 + roomIndex * 0.05 }}
+                              className="p-3 bg-gray-50 dark:bg-dark-800 rounded-lg border border-gray-200 dark:border-dark-700"
+                            >
+                              <div className="flex items-start justify-between gap-3">
+                                <div className="flex-1 min-w-0">
+                                  <div className="flex items-center gap-2 mb-1">
+                                    <MapPin className="w-3.5 h-3.5 text-primary-500 flex-shrink-0" />
+                                    <span className="font-semibold text-gray-900 dark:text-white text-sm">
+                                      {roomNameMap[roomId] || roomId}
+                                    </span>
+                                    <Badge variant={isComplete ? 'success' : 'info'} size="sm">
+                                      {roomStats.collectedCount}/{roomStats.totalCount}
+                                    </Badge>
+                                    {isComplete && (
+                                      <CheckCircle2 className="w-4 h-4 text-green-500" />
+                                    )}
+                                  </div>
+                                  
+                                  <div className="text-sm text-gray-700 dark:text-gray-300 space-y-1">
+                                    {collectedWithEmoji.length > 0 && (
+                                      <div className="flex items-center gap-1 flex-wrap">
+                                        <span className="text-green-600 dark:text-green-400 text-xs mr-1">已收集：</span>
+                                        {collectedWithEmoji.map((emoji, i) => (
+                                          <span key={i} className="inline-flex items-center">{emoji}</span>
+                                        ))}
+                                      </div>
+                                    )}
+                                    {uncollectedWithEmoji.length > 0 && (
+                                      <div className="flex items-center gap-1 flex-wrap">
+                                        <span className="text-yellow-600 dark:text-yellow-400 text-xs mr-1">还差：</span>
+                                        {uncollectedWithEmoji.map((emoji, i) => (
+                                          <span key={i} className="inline-flex items-center opacity-60">{emoji}</span>
+                                        ))}
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                            </motion.div>
+                          );
+                        })}
                       </div>
                     </motion.div>
-                  ))
-                ) : (
+                  );
+                })}
+                
+                {Object.values(itemsByScenarioAndRoom).every(rooms => 
+                  Object.values(rooms).every(r => r.totalCount === 0)
+                ) && (
                   <div className="text-center py-8 text-gray-500 dark:text-gray-400">
                     <Package className="w-10 h-10 mx-auto mb-2 opacity-50" />
                     <p>暂无物资收集记录</p>

@@ -1,4 +1,5 @@
 import { motion, AnimatePresence } from 'framer-motion';
+import { useState, useEffect, useRef } from 'react';
 import { Heart, Zap, Brain, Users, AlertTriangle, UserCheck, ChevronRight, Target } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import Card, { CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
@@ -6,6 +7,7 @@ import StatCircle from '@/components/ui/StatCircle';
 import Badge from '@/components/ui/Badge';
 import ProgressBar from '@/components/ui/ProgressBar';
 import { usePlayerStore } from '@/store/usePlayerStore';
+import { useGameStore } from '@/store/useGameStore';
 import { cn } from '@/lib/utils';
 import type { TeammateStatus } from '@/types';
 
@@ -31,16 +33,80 @@ const statusColorMap: Record<TeammateStatus, { variant: 'success' | 'warning' | 
   rescued: { variant: 'success', label: '已救援' },
 };
 
+const AnimatedNumber = ({ value }: { value: number }) => {
+  const [displayValue, setDisplayValue] = useState(value);
+  const [isAnimating, setIsAnimating] = useState(false);
+  const animationRef = useRef<number | null>(null);
+  const lastValueRef = useRef(value);
+
+  useEffect(() => {
+    if (value !== lastValueRef.current) {
+      setIsAnimating(true);
+      const startValue = lastValueRef.current;
+      const endValue = value;
+      const duration = 500;
+      const startTime = Date.now();
+
+      if (animationRef.current) {
+        cancelAnimationFrame(animationRef.current);
+      }
+
+      const animate = () => {
+        const elapsed = Date.now() - startTime;
+        const progress = Math.min(elapsed / duration, 1);
+        const easeProgress = 1 - Math.pow(1 - progress, 3);
+        const currentValue = Math.round(startValue + (endValue - startValue) * easeProgress);
+        setDisplayValue(currentValue);
+
+        if (progress < 1) {
+          animationRef.current = requestAnimationFrame(animate);
+        } else {
+          setIsAnimating(false);
+          lastValueRef.current = endValue;
+          animationRef.current = null;
+        }
+      };
+
+      animationRef.current = requestAnimationFrame(animate);
+    }
+
+    return () => {
+      if (animationRef.current) {
+        cancelAnimationFrame(animationRef.current);
+      }
+    };
+  }, [value]);
+
+  return (
+    <motion.span
+      animate={isAnimating ? { scale: [1, 1.3, 1] } : {}}
+      transition={{ duration: 0.3 }}
+      className="tabular-nums"
+    >
+      {displayValue}
+    </motion.span>
+  );
+};
+
 export default function StatusPanel() {
   const navigate = useNavigate();
   const { health, stamina, morale, teammates, rescuedTeammateIds } = usePlayerStore();
+  const { rescuedTeammateIds: gameRescuedIds, checkAndUnlockBadges } = useGameStore();
+
+  const displayRescuedCount = gameRescuedIds.length > rescuedTeammateIds.length
+    ? gameRescuedIds.length
+    : rescuedTeammateIds.length;
 
   const rescueStats = {
     total: teammates.length,
-    rescued: rescuedTeammateIds.length,
+    rescued: displayRescuedCount,
     needRescue: teammates.filter(t => t.status === 'injured' || t.status === 'unconscious').length,
-    progress: teammates.length > 0 ? Math.round((rescuedTeammateIds.length / teammates.length) * 100) : 0,
+    progress: teammates.length > 0 ? Math.round((displayRescuedCount / teammates.length) * 100) : 0,
   };
+
+  useEffect(() => {
+    checkAndUnlockBadges();
+  }, [displayRescuedCount, checkAndUnlockBadges]);
 
   const statIcons = {
     health: <Heart className="w-5 h-5 text-danger-500" />,
@@ -101,7 +167,7 @@ export default function StatusPanel() {
             </div>
             <div className="flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400">
               <UserCheck className="w-3 h-3 text-green-500" />
-              <span>{rescueStats.rescued}/{rescueStats.total} 已救援</span>
+              <span><AnimatedNumber value={rescueStats.rescued} />/{rescueStats.total} 已救援</span>
             </div>
           </div>
 
@@ -122,7 +188,7 @@ export default function StatusPanel() {
               />
               <div className="flex items-center justify-between text-xs mt-1 text-gray-400">
                 <span className="text-yellow-500">待救援: {rescueStats.needRescue}</span>
-                <span className="text-green-500">已救援: {rescueStats.rescued}</span>
+                <span className="text-green-500">已救援: <AnimatedNumber value={rescueStats.rescued} /></span>
               </div>
             </div>
           )}

@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { User, Heart, MapPin, AlertCircle, CheckCircle2, XCircle, ArrowLeft, Package, Info, Clock, UserCheck } from 'lucide-react';
 import GamePageLayout from './GamePageLayout';
@@ -24,7 +24,7 @@ interface MedicalItem {
 export default function TeammatePage() {
   const { teammateId } = useParams<{ teammateId: string }>();
   const navigate = useNavigate();
-  const { teammates, inventory, removeItem, healTeammate, updateTeammateStatus, rescueTeammate: rescueTeammateInPlayerStore } = usePlayerStore();
+  const { teammates, inventory, removeItem, rescueTeammate: rescueTeammateInPlayerStore } = usePlayerStore();
   const { rescueTeammate: rescueTeammateInGameStore, addScore, checkAndUnlockBadges } = useGameStore();
   const { items } = useDataStore();
   const [teammate, setTeammate] = useState<Teammate | null>(null);
@@ -39,29 +39,41 @@ export default function TeammatePage() {
     }
   }, [teammateId, teammates]);
 
-  const medicalItems: MedicalItem[] = [
-    {
-      item: items.find(i => i.id === 'bandage') || { id: 'bandage', name: '绷带', emoji: '🩹', description: '用于包扎伤口，止血消炎', category: 'medical', rarity: 'common', maxStack: 4, effects: [{ type: 'teammate_health', value: 25 }], usable: true },
-      inventoryItem: inventory.find(i => i.itemId === 'bandage') || { itemId: 'bandage', quantity: 0, acquiredAt: 0, used: false },
-      requiredQuantity: 1,
-      effectiveness: 25,
-      recommendedFor: ['腿部擦伤', '轻微出血', '擦伤'],
-    },
-    {
-      item: items.find(i => i.id === 'medicine') || { id: 'medicine', name: '药品', emoji: '💊', description: '常用药物，可治疗轻微伤病', category: 'medical', rarity: 'common', maxStack: 3, effects: [{ type: 'teammate_health', value: 30 }], usable: true },
-      inventoryItem: inventory.find(i => i.itemId === 'medicine') || { itemId: 'medicine', quantity: 0, acquiredAt: 0, used: false },
-      requiredQuantity: 1,
-      effectiveness: 30,
-      recommendedFor: ['感冒', '头痛', '轻微不适', '发烧'],
-    },
-    {
-      item: items.find(i => i.id === 'firstAidKit') || { id: 'firstAidKit', name: '急救包', emoji: '🩺', description: '综合急救用品，大幅恢复生命值', category: 'medical', rarity: 'rare', maxStack: 2, effects: [{ type: 'teammate_health', value: 60 }], usable: true },
-      inventoryItem: inventory.find(i => i.itemId === 'firstAidKit') || { itemId: 'firstAidKit', quantity: 0, acquiredAt: 0, used: false },
-      requiredQuantity: 1,
-      effectiveness: 60,
-      recommendedFor: ['头部受伤', '昏迷', '烧伤', '重伤', '扭伤'],
-    },
-  ];
+  const medicalItems: MedicalItem[] = useMemo(() => {
+    const getTotalQuantity = (itemId: string) => {
+      return inventory.filter(i => i.itemId === itemId).reduce((sum, i) => sum + i.quantity, 0);
+    };
+
+    const getFirstInventoryItem = (itemId: string): InventoryItem | null => {
+      const items = inventory.filter(i => i.itemId === itemId).sort((a, b) => a.acquiredAt - b.acquiredAt);
+      if (items.length === 0) return null;
+      return { ...items[0], quantity: getTotalQuantity(itemId) };
+    };
+
+    return [
+      {
+        item: items.find(i => i.id === 'bandage') || { id: 'bandage', name: '绷带', emoji: '🩹', description: '用于包扎伤口，止血消炎', category: 'medical', rarity: 'common', maxStack: 4, effects: [{ type: 'teammate_health', value: 25 }], usable: true },
+        inventoryItem: getFirstInventoryItem('bandage') || { itemId: 'bandage', quantity: 0, acquiredAt: 0, used: false },
+        requiredQuantity: 1,
+        effectiveness: 25,
+        recommendedFor: ['腿部擦伤', '轻微出血', '擦伤'],
+      },
+      {
+        item: items.find(i => i.id === 'medicine') || { id: 'medicine', name: '药品', emoji: '💊', description: '常用药物，可治疗轻微伤病', category: 'medical', rarity: 'common', maxStack: 3, effects: [{ type: 'teammate_health', value: 30 }], usable: true },
+        inventoryItem: getFirstInventoryItem('medicine') || { itemId: 'medicine', quantity: 0, acquiredAt: 0, used: false },
+        requiredQuantity: 1,
+        effectiveness: 30,
+        recommendedFor: ['感冒', '头痛', '轻微不适', '发烧'],
+      },
+      {
+        item: items.find(i => i.id === 'firstAidKit') || { id: 'firstAidKit', name: '急救包', emoji: '🩺', description: '综合急救用品，大幅恢复生命值', category: 'medical', rarity: 'rare', maxStack: 2, effects: [{ type: 'teammate_health', value: 60 }], usable: true },
+        inventoryItem: getFirstInventoryItem('firstAidKit') || { itemId: 'firstAidKit', quantity: 0, acquiredAt: 0, used: false },
+        requiredQuantity: 1,
+        effectiveness: 60,
+        recommendedFor: ['头部受伤', '昏迷', '烧伤', '重伤', '扭伤'],
+      },
+    ];
+  }, [inventory, items]);
 
   const getStatusBg = (status: string) => {
     switch (status) {
@@ -132,8 +144,6 @@ export default function TeammatePage() {
     }
 
     removeItem(selectedItem.item.id, selectedItem.requiredQuantity);
-    healTeammate(teammate.id);
-    updateTeammateStatus(teammate.id, 'rescued');
     rescueTeammateInPlayerStore(teammate.id, selectedItem.item.id);
     rescueTeammateInGameStore(teammate.id);
     addScore(30);

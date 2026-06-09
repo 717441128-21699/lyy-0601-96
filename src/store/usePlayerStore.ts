@@ -18,8 +18,8 @@ interface PlayerActions {
   updateMorale: (delta: number) => void;
   healTeammate: (teammateId: string) => void;
   addItem: (itemId: string, quantity: number, roomId?: string, scenario?: ScenarioType) => void;
-  removeItem: (itemId: string, quantity: number) => void;
-  useItem: (itemId: string) => void;
+  removeItem: (itemId: string, quantity: number, roomId?: string, scenario?: ScenarioType) => void;
+  useItem: (itemId: string, roomId?: string, scenario?: ScenarioType) => void;
   updateTeammateStatus: (teammateId: string, status: TeammateStatus) => void;
   initializeTeammates: (scenario: ScenarioType) => void;
   rescueTeammate: (teammateId: string, rescueItem?: string) => void;
@@ -75,54 +75,69 @@ export const usePlayerStore = create<PlayerState & PlayerActions>()(
 
   addItem: (itemId, quantity, roomId, scenario) => {
     set((state) => {
-      const existingItem = state.inventory.find((item) => item.itemId === itemId);
-      if (existingItem) {
-        return {
-          inventory: state.inventory.map((item) =>
-            item.itemId === itemId
-              ? { ...item, quantity: item.quantity + quantity }
-              : item
-          ),
-        };
+      const newItems: InventoryItem[] = [];
+      for (let i = 0; i < quantity; i++) {
+        newItems.push({
+          itemId,
+          quantity: 1,
+          acquiredAt: Date.now() + i,
+          used: false,
+          roomId,
+          scenario,
+        });
       }
       return {
-        inventory: [
-          ...state.inventory,
-          {
-            itemId,
-            quantity,
-            acquiredAt: Date.now(),
-            used: false,
-            roomId,
-            scenario,
-          },
-        ],
+        inventory: [...state.inventory, ...newItems],
       };
     });
   },
 
-  removeItem: (itemId, quantity) => {
-    set((state) => ({
-      inventory: state.inventory
-        .map((item) =>
-          item.itemId === itemId
-            ? { ...item, quantity: item.quantity - quantity }
-            : item
-        )
-        .filter((item) => item.quantity > 0),
-    }));
+  removeItem: (itemId, quantity, roomId?, scenario?) => {
+    set((state) => {
+      let remainingToRemove = quantity;
+      const updatedInventory = [...state.inventory]
+        .sort((a, b) => a.acquiredAt - b.acquiredAt)
+        .map((item) => {
+          if (remainingToRemove <= 0) return item;
+          if (item.itemId !== itemId) return item;
+          if (roomId !== undefined && item.roomId !== roomId) return item;
+          if (scenario !== undefined && item.scenario !== scenario) return item;
+
+          const removeAmount = Math.min(item.quantity, remainingToRemove);
+          remainingToRemove -= removeAmount;
+          return { ...item, quantity: item.quantity - removeAmount };
+        })
+        .filter((item) => item.quantity > 0);
+
+      return { inventory: updatedInventory };
+    });
   },
 
-  useItem: (itemId) => {
+  useItem: (itemId, roomId?, scenario?) => {
     const { inventory } = get();
-    const item = inventory.find((i) => i.itemId === itemId);
-    if (!item || item.quantity <= 0) return;
+    
+    const eligibleItems = inventory
+      .filter((i) => {
+        if (i.itemId !== itemId) return false;
+        if (i.quantity <= 0) return false;
+        if (roomId !== undefined && i.roomId !== roomId) return false;
+        if (scenario !== undefined && i.scenario !== scenario) return false;
+        return true;
+      })
+      .sort((a, b) => a.acquiredAt - b.acquiredAt);
+
+    if (eligibleItems.length === 0) return;
+
+    const targetItem = eligibleItems[0];
 
     set((state) => ({
       inventory: state.inventory
-        .map((i) =>
-          i.itemId === itemId ? { ...i, quantity: i.quantity - 1, used: true } : i
-        )
+        .map((i) => {
+          if (i.acquiredAt === targetItem.acquiredAt && i.itemId === itemId) {
+            return { ...i, quantity: i.quantity - 1, used: true };
+          }
+          return i;
+        })
         .filter((i) => i.quantity > 0),
       itemsUsed: state.itemsUsed + 1,
     }));
