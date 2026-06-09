@@ -1,0 +1,56 @@
+{
+  "name": "暴雨防灾",
+  "description": "特大暴雨来袭，城市内涝严重，你需要在学校中找到安全的避难场所，收集应急物资，等待救援。",
+  "difficulty": "中等",
+  "estimatedDuration": 15,
+  "rooms": [
+    {
+      "id": "classroom",
+      "name": "教室",
+      "type": "starting",
+      "items": ["water", "food", "flashlight"],
+      "neighbors": ["hallway"],
+      "dangerTip": "暴雨天气，教室窗户可能进水，先关好门窗，防止雨水灌入。"
+    },
+    {
+      "id": "hallway",
+      "name": "走廊",
+      "type": "passage",
+      "items": ["rope"],
+      "neighbors": ["classroom", "gymnasium", "dormitory", "canteen", "rooftop"],
+      "dangerTip": "走廊地面湿滑，行走时小心滑倒，注意观察周围是否有电线掉落。"
+    },
+    {
+      "id": "gymnasium",
+      "name": "体育馆",
+      "type": "safe",
+      "items": ["firstAidKit", "radio"],
+      "neighbors": ["hallway"],
+      "dangerTip": "体育馆地势较高，空间开阔，是理想的避难场所。到达后可协助老师组织其他同学避险。"
+    },
+    {
+      "id": "dormitory",
+      "name": "宿舍",
+      "type": "shelter",
+      "items": ["food", "water", "medicine"],
+      "neighbors": ["hallway"],
+      "dangerTip": "宿舍可能有漏雨情况，注意电器安全，及时切断电源，防止触电事故。"
+    },
+    {
+      "id": "canteen",
+      "name": "食堂",
+      "type": "resource",
+      "items": ["food", "water", "bandage"],
+      "neighbors": ["hallway"],
+      "dangerTip": "食堂储存有大量食物和水源，但要注意食品卫生，避免食用被雨水浸泡过的食物。"
+    },
+    {
+      "id": "rooftop",
+      "name": "天台",
+      "type": "escape",
+      "items": ["whistle"],
+      "neighbors": ["hallway"],
+      "dangerTip": "天台是求救的好位置，但要注意防雷击，不要在雷雨天使用金属物品，远离避雷针。"
+    }
+  ]
+}

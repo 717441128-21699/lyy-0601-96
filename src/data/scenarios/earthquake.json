@@ -1,0 +1,56 @@
+{
+  "name": "地震逃生",
+  "description": "上课时突发地震，你需要冷静应对，选择正确的逃生路线，收集必要的物资，最终安全撤离到操场。",
+  "difficulty": "中等",
+  "estimatedDuration": 15,
+  "rooms": [
+    {
+      "id": "classroom",
+      "name": "教室",
+      "type": "starting",
+      "items": ["water", "bandage", "whistle"],
+      "neighbors": ["hallway"],
+      "dangerTip": "地震发生时，先躲避在坚固的课桌下，保护好头部，待震动减弱后再有序撤离。"
+    },
+    {
+      "id": "hallway",
+      "name": "走廊",
+      "type": "passage",
+      "items": ["flashlight"],
+      "neighbors": ["classroom", "staircase", "toilet", "storage"],
+      "dangerTip": "走廊两侧可能有坠落物，靠墙行走，注意头顶上方的吊灯和装饰物。"
+    },
+    {
+      "id": "staircase",
+      "name": "楼梯间",
+      "type": "escape",
+      "items": ["rope"],
+      "neighbors": ["hallway", "playground"],
+      "dangerTip": "楼梯间是重要的逃生通道，不要拥挤，扶好扶手，防止踩踏事故发生。"
+    },
+    {
+      "id": "playground",
+      "name": "操场",
+      "type": "safe",
+      "items": [],
+      "neighbors": ["staircase"],
+      "dangerTip": "操场是安全区域，到达后远离建筑物、电线杆和大树，防止余震造成的二次伤害。"
+    },
+    {
+      "id": "toilet",
+      "name": "厕所",
+      "type": "shelter",
+      "items": ["water", "medicine"],
+      "neighbors": ["hallway"],
+      "dangerTip": "厕所空间狭小，墙体较坚固，可作为临时避险场所，但要注意水源污染问题。"
+    },
+    {
+      "id": "storage",
+      "name": "储物室",
+      "type": "resource",
+      "items": ["food", "firstAidKit", "radio"],
+      "neighbors": ["hallway"],
+      "dangerTip": "储物室可能有货架倒塌的危险，进入时小心头顶和脚下的杂物，快速收集物资后立即离开。"
+    }
+  ]
+}

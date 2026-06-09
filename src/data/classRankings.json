@@ -1,0 +1,27 @@
+[
+  {
+    "className": "初三(1)班",
+    "averageScore": 92.5,
+    "studentCount": 45
+  },
+  {
+    "className": "初三(2)班",
+    "averageScore": 88.3,
+    "studentCount": 42
+  },
+  {
+    "className": "初三(3)班",
+    "averageScore": 85.7,
+    "studentCount": 46
+  },
+  {
+    "className": "初三(4)班",
+    "averageScore": 82.1,
+    "studentCount": 44
+  },
+  {
+    "className": "初三(5)班",
+    "averageScore": 79.6,
+    "studentCount": 43
+  }
+]

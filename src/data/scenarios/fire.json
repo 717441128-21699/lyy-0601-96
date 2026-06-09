@@ -1,0 +1,56 @@
+{
+  "name": "火灾逃生",
+  "description": "学校突发火灾，浓烟弥漫，你需要保持冷静，用正确的方法逃离火场，找到安全出口。",
+  "difficulty": "困难",
+  "estimatedDuration": 20,
+  "rooms": [
+    {
+      "id": "classroom",
+      "name": "教室",
+      "type": "starting",
+      "items": ["water", "bandage", "flashlight"],
+      "neighbors": ["hallway"],
+      "dangerTip": "火灾发生时，先摸门把手确认温度。如果门很烫，说明外面火势很大，不要开门，应在窗口求救。"
+    },
+    {
+      "id": "hallway",
+      "name": "走廊",
+      "type": "passage",
+      "items": ["whistle"],
+      "neighbors": ["classroom", "staircase", "office", "laboratory"],
+      "dangerTip": "走廊可能充满浓烟，应用湿毛巾捂住口鼻，弯腰低姿前进，因为浓烟会向上漂浮。"
+    },
+    {
+      "id": "staircase",
+      "name": "楼梯间",
+      "type": "escape",
+      "items": ["rope"],
+      "neighbors": ["hallway", "playground"],
+      "dangerTip": "火灾时绝对不能乘坐电梯！楼梯间是唯一的逃生通道，注意扶好扶手，有序撤离，不要拥挤。"
+    },
+    {
+      "id": "playground",
+      "name": "操场",
+      "type": "safe",
+      "items": [],
+      "neighbors": ["staircase"],
+      "dangerTip": "操场是安全区域，到达后到指定地点集合，清点人数，不要擅自返回火场。"
+    },
+    {
+      "id": "office",
+      "name": "办公室",
+      "type": "shelter",
+      "items": ["firstAidKit", "radio"],
+      "neighbors": ["hallway"],
+      "dangerTip": "办公室可以作为临时避难所，用湿毛巾堵住门缝，防止烟雾进入，在窗口挥舞鲜艳物品求救。"
+    },
+    {
+      "id": "laboratory",
+      "name": "实验室",
+      "type": "resource",
+      "items": ["medicine", "food"],
+      "neighbors": ["hallway"],
+      "dangerTip": "实验室可能存放有易燃易爆化学品，火势容易蔓延，非必要不要进入，如需进入要格外小心。"
+    }
+  ]
+}

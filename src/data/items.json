@@ -1,0 +1,101 @@
+[
+  {
+    "id": "water",
+    "name": "水",
+    "emoji": "💧",
+    "description": "维持生命必需的饮用水，可恢复少量体力",
+    "effect": {
+      "type": "health",
+      "value": 15
+    },
+    "maxStack": 5
+  },
+  {
+    "id": "medicine",
+    "name": "药品",
+    "emoji": "💊",
+    "description": "常用药物，可治疗轻微伤病",
+    "effect": {
+      "type": "health",
+      "value": 30
+    },
+    "maxStack": 3
+  },
+  {
+    "id": "flashlight",
+    "name": "手电",
+    "emoji": "🔦",
+    "description": "在黑暗环境中照明，帮助探索",
+    "effect": {
+      "type": "vision",
+      "value": 1
+    },
+    "maxStack": 2
+  },
+  {
+    "id": "food",
+    "name": "食物",
+    "emoji": "🍞",
+    "description": "补充能量，恢复较多体力",
+    "effect": {
+      "type": "stamina",
+      "value": 40
+    },
+    "maxStack": 5
+  },
+  {
+    "id": "bandage",
+    "name": "绷带",
+    "emoji": "🩹",
+    "description": "用于包扎伤口，止血消炎",
+    "effect": {
+      "type": "health",
+      "value": 25
+    },
+    "maxStack": 4
+  },
+  {
+    "id": "radio",
+    "name": "收音机",
+    "emoji": "📻",
+    "description": "接收紧急广播，了解灾情进展",
+    "effect": {
+      "type": "information",
+      "value": 1
+    },
+    "maxStack": 1
+  },
+  {
+    "id": "rope",
+    "name": "绳索",
+    "emoji": "🪢",
+    "description": "坚固的救生绳索，用于逃生和救援",
+    "effect": {
+      "type": "escape",
+      "value": 1
+    },
+    "maxStack": 2
+  },
+  {
+    "id": "whistle",
+    "name": "口哨",
+    "emoji": "📯",
+    "description": "发出求救信号，帮助搜救人员定位",
+    "effect": {
+      "type": "signal",
+      "value": 1
+    },
+    "maxStack": 3
+  },
+  {
+    "id": "firstAidKit",
+    "name": "急救包",
+    "emoji": "🩺",
+    "description": "综合急救用品，大幅恢复生命值",
+    "effect": {
+      "type": "health",
+      "value": 60
+    },
+    "maxStack": 2
+  }
+]
