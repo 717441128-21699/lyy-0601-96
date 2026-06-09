@@ -25,7 +25,7 @@ export default function TeammatePage() {
   const { teammateId } = useParams<{ teammateId: string }>();
   const navigate = useNavigate();
   const { teammates, inventory, removeItem, healTeammate, updateTeammateStatus, rescueTeammate: rescueTeammateInPlayerStore } = usePlayerStore();
-  const { rescueTeammate: rescueTeammateInGameStore, checkAndUnlockBadges } = useGameStore();
+  const { rescueTeammate: rescueTeammateInGameStore, addScore, checkAndUnlockBadges } = useGameStore();
   const { items } = useDataStore();
   const [teammate, setTeammate] = useState<Teammate | null>(null);
   const [selectedItem, setSelectedItem] = useState<MedicalItem | null>(null);
@@ -136,6 +136,7 @@ export default function TeammatePage() {
     updateTeammateStatus(teammate.id, 'rescued');
     rescueTeammateInPlayerStore(teammate.id, selectedItem.item.id);
     rescueTeammateInGameStore(teammate.id);
+    addScore(30);
     checkAndUnlockBadges();
 
     const effectiveness = isRecommendedItem(selectedItem) ? '效果极佳！' : '虽然不是最佳选择，但也起到了作用。';

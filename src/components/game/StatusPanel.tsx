@@ -6,7 +6,6 @@ import StatCircle from '@/components/ui/StatCircle';
 import Badge from '@/components/ui/Badge';
 import ProgressBar from '@/components/ui/ProgressBar';
 import { usePlayerStore } from '@/store/usePlayerStore';
-import { useGameStore } from '@/store/useGameStore';
 import { cn } from '@/lib/utils';
 import type { TeammateStatus } from '@/types';
 

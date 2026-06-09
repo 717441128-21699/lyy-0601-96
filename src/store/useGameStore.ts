@@ -63,8 +63,8 @@ interface GameActions {
   getBadgeUnlockTime: (badgeId: string) => number | null;
   recordChoice: (choice: ChoiceHistory) => void;
   recordQuiz: (record: QuizRecord) => void;
-  collectItem: (roomId: string, itemId: string) => void;
-  hasCollectedItem: (roomId: string, itemId: string) => boolean;
+  collectItem: (scenario: ScenarioType, roomId: string, itemId: string) => void;
+  hasCollectedItem: (scenario: ScenarioType, roomId: string, itemId: string) => boolean;
   finishGame: () => void;
   saveProgress: () => void;
   loadProgress: () => void;
@@ -221,20 +221,15 @@ export const useGameStore = create<GameState & GameActions>()(
       completeQuiz: (isCorrect, _questionId, _selectedIndex, _timeTaken) => {
         if (isCorrect) {
           set({
-            score: get().score + 10,
             phase: 'exploration',
             correctChoices: get().correctChoices + 1,
           });
-          get().addKnowledgePoint();
-          get().incrementConsecutiveCorrect();
         } else {
           set({
             phase: 'exploration',
             wrongChoices: get().wrongChoices + 1,
           });
-          get().resetConsecutiveCorrect();
         }
-        get().checkAndUnlockBadges();
       },
 
       addScore: (points) => {
@@ -276,9 +271,8 @@ export const useGameStore = create<GameState & GameActions>()(
         }));
       },
 
-      collectItem: (roomId, itemId) => {
-        const { collectedItems, scenario } = get();
-        if (!scenario) return;
+      collectItem: (scenario, roomId, itemId) => {
+        const { collectedItems } = get();
         
         const alreadyCollected = collectedItems.some(
           (c) => c.scenario === scenario && c.roomId === roomId && c.itemId === itemId
@@ -295,9 +289,8 @@ export const useGameStore = create<GameState & GameActions>()(
         get().checkAndUnlockBadges();
       },
 
-      hasCollectedItem: (roomId, itemId) => {
-        const { collectedItems, scenario } = get();
-        if (!scenario) return false;
+      hasCollectedItem: (scenario, roomId, itemId) => {
+        const { collectedItems } = get();
         return collectedItems.some(
           (c) => c.scenario === scenario && c.roomId === roomId && c.itemId === itemId
         );
@@ -372,8 +365,6 @@ export const useGameStore = create<GameState & GameActions>()(
           return;
         }
         set((state) => ({ rescuedTeammates: state.rescuedTeammates + 1 }));
-        get().addScore(30);
-        get().checkAndUnlockBadges();
       },
 
       setRating: (rating) => {

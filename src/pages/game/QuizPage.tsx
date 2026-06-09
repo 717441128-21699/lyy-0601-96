@@ -8,16 +8,16 @@ import Button from '@/components/ui/Button';
 import Modal from '@/components/ui/Modal';
 import ProgressBar from '@/components/ui/ProgressBar';
 import { useGameStore } from '@/store/useGameStore';
-import { usePlayerStore } from '@/store/usePlayerStore';
 import { useDataStore } from '@/store/useDataStore';
+import { useQuizHandler } from '@/hooks/useQuizHandler';
 import { cn } from '@/lib/utils';
-import type { QuizQuestion, QuizRecord } from '@/types';
+import type { QuizQuestion } from '@/types';
 
 export default function QuizPage() {
   const navigate = useNavigate();
-  const { scenario, addScore, recordQuiz, quizRecords, currentRoom } = useGameStore();
-  const { updateHealth } = usePlayerStore();
+  const { scenario, quizRecords } = useGameStore();
   const { getRandomQuestion } = useDataStore();
+  const { handleAnswer: processQuizAnswer } = useQuizHandler();
   const [question, setQuestion] = useState<QuizQuestion | null>(null);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const [showResult, setShowResult] = useState(false);
@@ -48,7 +48,7 @@ export default function QuizPage() {
     timerRef.current = window.setInterval(() => {
       setTimeLeft(prev => {
         if (prev <= 1) {
-          handleAnswer(-1);
+          handleOptionSelect(-1);
           return 0;
         }
         return prev - 1;
@@ -62,42 +62,20 @@ export default function QuizPage() {
     };
   }, [showResult, question]);
 
-  const handleAnswer = useCallback((index: number) => {
+  const handleOptionSelect = useCallback((index: number) => {
     if (showResult || !question) return;
 
     if (timerRef.current) {
       clearInterval(timerRef.current);
     }
 
-    const isCorrect = index === question.correctIndex;
     const timeTaken = Date.now() - questionStartTime;
 
     setSelectedIndex(index);
     setShowResult(true);
 
-    if (isCorrect) {
-      addScore(question.scoreReward || 10);
-    } else {
-      updateHealth(-(question.healthPenalty || 10));
-    }
-
-    const quizRecord: QuizRecord = {
-      id: `quiz_${Date.now()}`,
-      timestamp: Date.now(),
-      questionId: question.id,
-      question: question.question,
-      selectedIndex: index,
-      selectedAnswer: index >= 0 ? question.options[index] : '超时未作答',
-      correctIndex: question.correctIndex,
-      correctAnswer: question.options[question.correctIndex],
-      isCorrect,
-      explanation: question.explanation,
-      knowledgePoint: question.knowledgePoint,
-      roomId: currentRoom?.id || '',
-      timeTaken,
-    };
-    recordQuiz(quizRecord);
-  }, [showResult, question, questionStartTime, currentRoom, addScore, updateHealth, recordQuiz]);
+    processQuizAnswer(question, index, timeTaken);
+  }, [showResult, question, questionStartTime, processQuizAnswer]);
 
   const handleContinue = useCallback(() => {
     loadNewQuestion();
@@ -248,7 +226,7 @@ export default function QuizPage() {
                     initial={{ opacity: 0, x: -20 }}
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ delay: index * 0.1 }}
-                    onClick={() => handleAnswer(index)}
+                    onClick={() => handleOptionSelect(index)}
                     className="w-full text-left p-4 rounded-xl border-2 border-gray-200 dark:border-dark-700 hover:border-blue-400 dark:hover:border-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-all group"
                   >
                     <div className="flex items-start gap-3">

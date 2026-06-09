@@ -5,9 +5,8 @@ import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import ProgressBar from '@/components/ui/ProgressBar';
 import { cn } from '@/lib/utils';
-import { useGameStore } from '@/store/useGameStore';
-import { usePlayerStore } from '@/store/usePlayerStore';
-import type { QuizQuestion, QuizRecord } from '@/types';
+import { useQuizHandler } from '@/hooks/useQuizHandler';
+import type { QuizQuestion } from '@/types';
 
 interface QuizModalProps {
   isOpen: boolean;
@@ -22,17 +21,7 @@ export default function QuizModal({ isOpen, onClose, question, onAnswer }: QuizM
   const [timeLeft, setTimeLeft] = useState(30);
   const startTimeRef = useRef<number>(0);
 
-  const {
-    completeQuiz,
-    recordQuiz,
-    currentRoom,
-    addScore,
-    addKnowledgePoint,
-    incrementConsecutiveCorrect,
-    resetConsecutiveCorrect,
-    checkAndUnlockBadges,
-  } = useGameStore();
-  const { updateHealth } = usePlayerStore();
+  const { handleAnswer } = useQuizHandler();
 
   const displayQuestion: QuizQuestion = question || {
     id: 'q1',
@@ -87,40 +76,12 @@ export default function QuizModal({ isOpen, onClose, question, onAnswer }: QuizM
   };
 
   const handleContinue = () => {
-    const isCorrect = selectedIndex === displayQuestion.correctIndex;
-    const timeTaken = Math.round((Date.now() - startTimeRef.current) / 1000);
+    const timeTaken = Date.now() - startTimeRef.current;
+    const finalSelectedIndex = selectedIndex ?? -1;
 
-    const quizRecord: QuizRecord = {
-      id: `quiz_${Date.now()}`,
-      timestamp: Date.now(),
-      questionId: displayQuestion.id,
-      question: displayQuestion.question,
-      selectedIndex: selectedIndex ?? -1,
-      selectedAnswer: selectedIndex !== null ? displayQuestion.options[selectedIndex] : '未作答',
-      correctIndex: displayQuestion.correctIndex,
-      correctAnswer: displayQuestion.options[displayQuestion.correctIndex],
-      isCorrect,
-      explanation: displayQuestion.explanation,
-      knowledgePoint: displayQuestion.knowledgePoint,
-      roomId: currentRoom?.id || '',
-      timeTaken,
-    };
+    const { isCorrect } = handleAnswer(displayQuestion, finalSelectedIndex, timeTaken);
 
-    completeQuiz(isCorrect, displayQuestion.id, selectedIndex ?? -1, timeTaken);
-    recordQuiz(quizRecord);
-
-    if (isCorrect) {
-      addScore(displayQuestion.scoreReward || 10);
-      addKnowledgePoint();
-      incrementConsecutiveCorrect();
-    } else {
-      updateHealth(-(displayQuestion.healthPenalty || 10));
-      resetConsecutiveCorrect();
-    }
-
-    checkAndUnlockBadges();
-
-    onAnswer(selectedIndex ?? -1, isCorrect);
+    onAnswer(finalSelectedIndex, isCorrect);
     onClose();
   };
 

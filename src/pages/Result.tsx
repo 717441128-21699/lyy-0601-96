@@ -23,9 +23,10 @@ import {
   Target,
   UserCheck,
   HandHeart,
+  ArrowLeft,
 } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   RadarChart,
   PolarGrid,
@@ -85,6 +86,9 @@ const roomNameMap: Record<string, string> = {
 
 export default function Result() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const isPreview = searchParams.get('preview') === 'true';
+  
   const {
     scenario,
     score,
@@ -100,6 +104,7 @@ export default function Result() {
     collectedItems,
     totalItemsCollected,
     checkAndUnlockBadges,
+    exploredRooms,
   } = useGameStore();
 
   const { resetPlayer, teammates, itemsUsed, rescuedTeammateIds } = usePlayerStore();
@@ -108,10 +113,10 @@ export default function Result() {
   useEffect(() => {
     loadAllData();
     checkAndUnlockBadges();
-    if (!isCompleted) {
+    if (!isCompleted && !isPreview) {
       navigate('/');
     }
-  }, [loadAllData, isCompleted, navigate, checkAndUnlockBadges]);
+  }, [loadAllData, isCompleted, isPreview, navigate, checkAndUnlockBadges]);
 
   const { correctChoices, wrongChoices, knowledgePoints, maxConsecutiveCorrect } = useMemo(() => {
     const correctCount = quizRecords.filter((r: QuizRecord) => r.isCorrect).length;
@@ -235,16 +240,37 @@ export default function Result() {
     navigate('/game');
   };
 
+  const handleContinue = () => {
+    navigate('/game');
+  };
+
+  const scenarioItemCount = useMemo(() => {
+    if (!scenario) return 0;
+    return collectedItems.filter(c => c.scenario === scenario).length;
+  }, [collectedItems, scenario]);
+
   const badgesWithStatus = useMemo(() => {
+    const badgeConditions: Record<string, boolean> = {
+      survivalMaster: score >= 800,
+      knowledgeExpert: knowledgePoints >= 5,
+      teamLeader: actualRescuedCount >= 3,
+      firstAidExpert: actualRescuedCount >= 2,
+      quickResponse: maxConsecutiveCorrect >= 5,
+      perfectClear: wrongChoices === 0 && correctChoices >= 5,
+      explorer: exploredRooms.length >= 6,
+      safetyOfficer: scenarioItemCount >= 9,
+    };
+
     return badges.map((badge: BadgeType) => {
       const unlockedRecord = unlockedBadges.find(b => b.badgeId === badge.id);
+      const shouldBeUnlocked = badgeConditions[badge.id] ?? false;
       return {
         ...badge,
-        unlocked: !!unlockedRecord,
+        unlocked: shouldBeUnlocked || !!unlockedRecord,
         unlockedAt: unlockedRecord?.unlockedAt,
       };
     });
-  }, [badges, unlockedBadges]);
+  }, [badges, unlockedBadges, score, knowledgePoints, actualRescuedCount, maxConsecutiveCorrect, wrongChoices, correctChoices, exploredRooms, scenarioItemCount]);
 
   const itemCollectionStats = useMemo(() => {
     const stats: Record<string, { collected: number; total: number; items: Array<{ itemId: string; name: string; emoji: string; collected: boolean; collectedAt?: number }> }> = {};
@@ -297,7 +323,7 @@ export default function Result() {
     return date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   };
 
-  if (!isCompleted) {
+  if (!isCompleted && !isPreview) {
     return null;
   }
 
@@ -325,10 +351,14 @@ export default function Result() {
             transition={{ type: 'spring', stiffness: 200, damping: 20, delay: 0.2 }}
             className="inline-block mb-4"
           >
-            <Trophy className="w-16 h-16 text-yellow-500" />
+            {isPreview ? (
+              <Award className="w-16 h-16 text-primary-500" />
+            ) : (
+              <Trophy className="w-16 h-16 text-yellow-500" />
+            )}
           </motion.div>
           <h1 className="text-4xl font-bold text-gray-900 dark:text-white mb-2">
-            演练结束
+            {isPreview ? '当前进度' : '演练结束'}
           </h1>
           <p className="text-gray-600 dark:text-gray-400">
             {scenario === 'earthquake' && '地震逃生'}
@@ -338,6 +368,7 @@ export default function Result() {
             {difficulty === 'easy' ? '简单' : difficulty === 'normal' ? '普通' : '困难'}
             {' · '}
             {className}
+            {isPreview && ' · 进行中'}
           </p>
         </motion.div>
 
@@ -350,22 +381,28 @@ export default function Result() {
                 transition={{ type: 'spring', stiffness: 200, damping: 20, delay: 0.3 }}
                 className="mb-4"
               >
-                <div
-                  className="text-8xl font-black"
-                  style={{ color: gradeColor }}
-                >
-                  {finalGrade}
-                </div>
+                {isPreview ? (
+                  <div className="text-6xl font-black text-primary-500">
+                    {score}
+                  </div>
+                ) : (
+                  <div
+                    className="text-8xl font-black"
+                    style={{ color: gradeColor }}
+                  >
+                    {finalGrade}
+                  </div>
+                )}
               </motion.div>
               <div className="flex items-center justify-center gap-2 mb-2">
                 <TrendingUp className="w-5 h-5 text-primary-500" />
                 <span className="text-3xl font-bold text-gray-900 dark:text-white tabular-nums">
-                  {formatScore(scoreBreakdown.totalScore)}
+                  {isPreview ? score : formatScore(scoreBreakdown.totalScore)}
                 </span>
                 <span className="text-gray-500 dark:text-gray-400">分</span>
               </div>
               <p className="text-gray-600 dark:text-gray-400">
-                {gradeDescription}
+                {isPreview ? '游戏进行中，继续努力！' : gradeDescription}
               </p>
 
               <div className="mt-6 space-y-3">
@@ -510,7 +547,7 @@ export default function Result() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Medal className="w-5 h-5 text-yellow-500" />
-                徽章墙
+                {isPreview ? '徽章解锁进度' : '徽章墙'}
               </CardTitle>
               <CardDescription>已解锁 {unlockedBadges.length} / {badges.length} 个徽章</CardDescription>
             </CardHeader>
@@ -1012,21 +1049,33 @@ export default function Result() {
         </motion.div>
 
         <motion.div variants={itemVariants} className="flex flex-col sm:flex-row gap-4 justify-center pt-4">
-          <Button
-            variant="outline"
-            size="lg"
-            onClick={handleReplay}
-            leftIcon={<RotateCcw className="w-5 h-5" />}
-          >
-            重新挑战
-          </Button>
-          <Button
-            size="lg"
-            onClick={handleBackToLobby}
-            leftIcon={<Home className="w-5 h-5" />}
-          >
-            返回大厅
-          </Button>
+          {isPreview ? (
+            <Button
+              size="lg"
+              onClick={handleContinue}
+              leftIcon={<ArrowLeft className="w-5 h-5" />}
+            >
+              继续游戏
+            </Button>
+          ) : (
+            <>
+              <Button
+                variant="outline"
+                size="lg"
+                onClick={handleReplay}
+                leftIcon={<RotateCcw className="w-5 h-5" />}
+              >
+                重新挑战
+              </Button>
+              <Button
+                size="lg"
+                onClick={handleBackToLobby}
+                leftIcon={<Home className="w-5 h-5" />}
+              >
+                返回大厅
+              </Button>
+            </>
+          )}
         </motion.div>
       </motion.div>
     </div>

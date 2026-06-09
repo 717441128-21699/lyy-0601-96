@@ -1,13 +1,12 @@
 import { useState, useMemo, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Package, X, Check, AlertTriangle, Sparkles, MapPin, Clock, Play } from 'lucide-react';
+import { Package, X, AlertTriangle, Sparkles, MapPin, Clock, Play } from 'lucide-react';
 import Card, { CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import Badge from '@/components/ui/Badge';
 import { usePlayerStore } from '@/store/usePlayerStore';
 import { useDataStore } from '@/store/useDataStore';
-import { cn } from '@/lib/utils';
 import type { Item, InventoryItem, ItemEffect } from '@/types';
 
 const roomNameMap: Record<string, string> = {
@@ -297,19 +296,8 @@ export default function InventoryGrid() {
                         </Badge>
                       </div>
                       {(slot.inventoryItem.roomId || slot.inventoryItem.scenario) && (
-                        <div className="absolute bottom-1 left-1/2 -translate-x-1/2 flex flex-col items-center gap-0.5 text-[9px] text-gray-400 dark:text-gray-500">
-                          {slot.inventoryItem.scenario && (
-                            <div className="flex items-center gap-0.5">
-                              <span>📋</span>
-                              <span>{scenarioNameMap[slot.inventoryItem.scenario] || slot.inventoryItem.scenario}</span>
-                            </div>
-                          )}
-                          {slot.inventoryItem.roomId && (
-                            <div className="flex items-center gap-0.5">
-                              <MapPin className="w-2.5 h-2.5" />
-                              <span>{roomNameMap[slot.inventoryItem.roomId] || slot.inventoryItem.roomId}</span>
-                            </div>
-                          )}
+                        <div className="absolute bottom-1 left-1/2 -translate-x-1/2 text-[9px] text-gray-400 dark:text-gray-500">
+                          获取于 [{scenarioNameMap[slot.inventoryItem.scenario || ''] || slot.inventoryItem.scenario || ''}] {roomNameMap[slot.inventoryItem.roomId || ''] || slot.inventoryItem.roomId || ''}
                         </div>
                       )}
                     </>

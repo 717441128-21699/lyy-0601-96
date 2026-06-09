@@ -3,56 +3,56 @@
     "id": "survivalMaster",
     "name": "生存大师",
     "emoji": "🏆",
-    "description": "在任意灾难场景中成功生存并安全撤离",
-    "condition": "完成任意一个灾难场景的完美通关"
+    "description": "在灾难场景中获得高分，展现出色的生存能力",
+    "condition": "总分达到800分"
   },
   {
     "id": "knowledgeExpert",
     "name": "知识达人",
     "emoji": "📚",
-    "description": "连续答对10道安全知识题目",
-    "condition": "知识问答环节连续答对10题"
+    "description": "掌握足够多的安全知识，成为安全小专家",
+    "condition": "掌握5个及以上知识点"
   },
   {
     "id": "teamLeader",
     "name": "团队领袖",
     "emoji": "👑",
-    "description": "在团队模式中带领队友成功脱险",
-    "condition": "团队模式中作为队长完成任务"
+    "description": "带领团队成功脱险，展现出色的领导力",
+    "condition": "救援3名及以上队友"
   },
   {
     "id": "firstAidExpert",
     "name": "急救专家",
     "emoji": "🩺",
-    "description": "收集并使用所有类型的医疗物品",
-    "condition": "使用水、药品、绷带、急救包各至少一次"
+    "description": "熟练掌握急救技能，成功救治多名队友",
+    "condition": "救援2名及以上队友"
   },
   {
     "id": "quickResponse",
     "name": "快速反应",
     "emoji": "⚡",
-    "description": "在限定时间内完成所有逃生决策",
-    "condition": "在灾难场景中所有决策均在5秒内做出"
+    "description": "面对危险能够快速做出正确判断",
+    "condition": "连续答对5道及以上题目"
   },
   {
     "id": "perfectClear",
     "name": "完美通关",
     "emoji": "🌟",
-    "description": "不损失任何生命值完成整个场景",
-    "condition": "完成灾难场景时生命值保持100%"
+    "description": "全程零失误，完美完成逃生任务",
+    "condition": "错误数为0且正确数达到5道"
   },
   {
     "id": "explorer",
     "name": "探险家",
     "emoji": "🗺️",
-    "description": "探索完地图上的所有房间",
-    "condition": "访问场景中的每一个房间"
+    "description": "探索足够多的区域，全面了解环境",
+    "condition": "探索6个及以上房间"
   },
   {
     "id": "safetyOfficer",
     "name": "安全员",
     "emoji": "🛡️",
-    "description": "收集所有安全物资并成功逃离",
-    "condition": "收集场景中80%以上的物资并成功撤离"
+    "description": "收集足够的安全物资，做好充分准备",
+    "condition": "收集9件及以上物资"
   }
 ]

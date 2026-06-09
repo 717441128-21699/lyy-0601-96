@@ -1,6 +1,6 @@
 import { motion } from 'framer-motion';
-import { NavLink } from 'react-router-dom';
-import { Heart, Backpack, Map, Lightbulb, Brain, Clock, Trophy } from 'lucide-react';
+import { NavLink, useNavigate } from 'react-router-dom';
+import { Heart, Backpack, Map, Lightbulb, Brain, Clock, Trophy, Award } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { useGameStore } from '@/store/useGameStore';
 import { cn } from '@/lib/utils';
@@ -14,7 +14,8 @@ const navItems = [
 ];
 
 export default function GameNavigation() {
-  const { score, timeRemaining } = useGameStore();
+  const { score, timeRemaining, isCompleted } = useGameStore();
+  const navigate = useNavigate();
   const [timeDisplay, setTimeDisplay] = useState('');
 
   useEffect(() => {
@@ -24,6 +25,14 @@ export default function GameNavigation() {
   }, [timeRemaining]);
 
   const isLowValue = (value: number) => value < 30;
+
+  const handleResultClick = () => {
+    if (isCompleted) {
+      navigate('/result');
+    } else {
+      navigate('/result?preview=true');
+    }
+  };
 
   return (
     <motion.nav
@@ -35,7 +44,7 @@ export default function GameNavigation() {
       <div className="max-w-4xl mx-auto px-2">
         <div className="flex items-center justify-between py-2">
           <div className="flex items-center gap-1 md:gap-2 flex-1 justify-around">
-            {navItems.map((item, index) => {
+            {navItems.map((item) => {
               const Icon = item.icon;
               return (
                 <NavLink
@@ -73,6 +82,23 @@ export default function GameNavigation() {
                 </NavLink>
               );
             })}
+            <button
+              onClick={handleResultClick}
+              className={cn(
+                'flex flex-col items-center gap-0.5 px-2 md:px-4 py-2 rounded-xl transition-all duration-200',
+                'hover:bg-gray-100 dark:hover:bg-dark-800',
+                'text-gray-500 dark:text-gray-400'
+              )}
+            >
+              <motion.div
+                whileHover={{ scale: 1.05 }}
+                whileTap={{ scale: 0.95 }}
+                className="flex flex-col items-center gap-0.5"
+              >
+                <Award className="w-5 h-5 md:w-6 md:h-6" />
+                <span className="text-xs font-medium">成绩</span>
+              </motion.div>
+            </button>
           </div>
 
           <div className="hidden md:flex items-center gap-4 pl-4 ml-4 border-l border-gray-200 dark:border-dark-700">

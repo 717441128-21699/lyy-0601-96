@@ -1,5 +1,5 @@
 import { motion, AnimatePresence } from 'framer-motion';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useCallback } from 'react';
 import { MapPin, AlertTriangle, CheckCircle2, Package, ArrowRight, User } from 'lucide-react';
 import GamePageLayout from './GamePageLayout';
 import Card, { CardHeader, CardContent, CardTitle } from '@/components/ui/Card';
@@ -9,7 +9,7 @@ import { useGameStore } from '@/store/useGameStore';
 import { usePlayerStore } from '@/store/usePlayerStore';
 import { useDataStore } from '@/store/useDataStore';
 import { cn } from '@/lib/utils';
-import type { ScenarioType, Item } from '@/types';
+import type { Item } from '@/types';
 
 interface RoomData {
   id: string;
@@ -181,7 +181,7 @@ function RoomDetailModal({ isOpen, onClose, room, collectedItems, items, onMove,
 }
 
 export default function MapPage() {
-  const { scenario, currentRoom, exploredRooms, collectedItems, collectItem, changeRoom, phase } = useGameStore();
+  const { scenario, currentRoom, exploredRooms, collectedItems, collectItem, changeRoom } = useGameStore();
   const { addItem, updateStamina, teammates } = usePlayerStore();
   const { items } = useDataStore();
   const [selectedRoom, setSelectedRoom] = useState<RoomData | null>(null);
@@ -192,7 +192,7 @@ export default function MapPage() {
 
   const getRoomCollectedItems = (roomId: string) => {
     return collectedItems
-      .filter(c => c.roomId === roomId)
+      .filter(c => c.scenario === scenario && c.roomId === roomId)
       .map(c => c.itemId);
   };
 
@@ -215,8 +215,8 @@ export default function MapPage() {
     const roomCollectedItems = getRoomCollectedItems(selectedRoom.id);
     selectedRoom.items.forEach((itemId) => {
       if (!roomCollectedItems.includes(itemId)) {
-        collectItem(selectedRoom.id, itemId);
-        addItem(itemId, 1);
+        collectItem(scenario, selectedRoom.id, itemId);
+        addItem(itemId, 1, selectedRoom.id, scenario);
         const item = items.find(i => i.id === itemId);
         if (item) {
           setShowCollectAnimation(item);
