@@ -217,7 +217,11 @@ export default function EventPage() {
   }, [scenario, event, navigate]);
 
   const handleBackToMap = useCallback(() => {
-    navigate('/game/map');
+    if (window.history.length > 1) {
+      navigate(-1);
+    } else {
+      navigate('/game');
+    }
   }, [navigate]);
 
   const formatTime = (timestamp: number) => {

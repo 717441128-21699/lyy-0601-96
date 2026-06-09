@@ -25,6 +25,12 @@ const roomNameMap: Record<string, string> = {
   rooftop: '天台',
 };
 
+const scenarioNameMap: Record<string, string> = {
+  earthquake: '地震逃生',
+  rainstorm: '暴雨防灾',
+  fire: '火灾逃生',
+};
+
 const formatTime = (timestamp: number) => {
   const date = new Date(timestamp);
   return date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -101,7 +107,13 @@ function ItemDetailModal({ item, quantity, inventoryItem, isOpen, onClose, onUse
         </div>
 
         {inventoryItem && (
-          <div className="flex items-center gap-4 p-3 bg-gray-50 dark:bg-dark-800 rounded-xl">
+          <div className="space-y-2 p-3 bg-gray-50 dark:bg-dark-800 rounded-xl">
+            {inventoryItem.scenario && (
+              <div className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400">
+                <span className="text-lg">📋</span>
+                <span>所属剧本: {scenarioNameMap[inventoryItem.scenario] || inventoryItem.scenario}</span>
+              </div>
+            )}
             {inventoryItem.roomId && (
               <div className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400">
                 <MapPin className="w-4 h-4 text-primary-500" />
@@ -284,10 +296,20 @@ export default function InventoryGrid() {
                           x{slot.quantity}
                         </Badge>
                       </div>
-                      {slot.inventoryItem.roomId && (
-                        <div className="absolute bottom-1 left-1/2 -translate-x-1/2 flex items-center gap-0.5 text-[10px] text-gray-400 dark:text-gray-500">
-                          <MapPin className="w-3 h-3" />
-                          <span>{roomNameMap[slot.inventoryItem.roomId] || slot.inventoryItem.roomId}</span>
+                      {(slot.inventoryItem.roomId || slot.inventoryItem.scenario) && (
+                        <div className="absolute bottom-1 left-1/2 -translate-x-1/2 flex flex-col items-center gap-0.5 text-[9px] text-gray-400 dark:text-gray-500">
+                          {slot.inventoryItem.scenario && (
+                            <div className="flex items-center gap-0.5">
+                              <span>📋</span>
+                              <span>{scenarioNameMap[slot.inventoryItem.scenario] || slot.inventoryItem.scenario}</span>
+                            </div>
+                          )}
+                          {slot.inventoryItem.roomId && (
+                            <div className="flex items-center gap-0.5">
+                              <MapPin className="w-2.5 h-2.5" />
+                              <span>{roomNameMap[slot.inventoryItem.roomId] || slot.inventoryItem.roomId}</span>
+                            </div>
+                          )}
                         </div>
                       )}
                     </>

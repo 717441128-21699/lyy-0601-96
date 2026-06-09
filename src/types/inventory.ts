@@ -1,4 +1,5 @@
 import type { StatType } from './player';
+import type { ScenarioType } from './game';
 
 export type ItemCategory = 'consumable' | 'tool' | 'medical' | 'communication';
 
@@ -30,5 +31,6 @@ export interface InventoryItem {
   quantity: number;
   acquiredAt: number;
   used: boolean;
+  scenario?: ScenarioType;
   roomId?: string;
 }

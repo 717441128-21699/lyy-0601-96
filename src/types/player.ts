@@ -21,6 +21,7 @@ export interface Teammate {
   injury?: string;
   injuryDescription?: string;
   rescueTime?: number;
+  rescueItem?: string;
   position: string;
 }
 

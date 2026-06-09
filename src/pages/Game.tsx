@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import GameLayout from '@/components/layout/GameLayout';
+import GameNavigation from '@/components/layout/GameNavigation';
 import MapView from '@/components/game/MapView';
 import EventModal from '@/components/game/EventModal';
 import QuizModal from '@/components/game/QuizModal';
@@ -348,8 +348,8 @@ export default function Game() {
   ];
 
   return (
-    <GameLayout>
-      <div className="space-y-6">
+    <div className="min-h-screen bg-gray-50 dark:bg-dark-950">
+      <main className="max-w-6xl mx-auto px-4 pt-6 pb-24 space-y-6">
         <MapView onRoomClick={handleRoomClick} onItemCollected={handleItemCollected} />
 
         <Card>
@@ -401,7 +401,9 @@ export default function Game() {
           </button>
           <span>提示：点击地图上的房间进行移动，有机会触发事件和问答</span>
         </div>
-      </div>
+      </main>
+
+      <GameNavigation />
 
       <EventModal
         isOpen={showEventModal}
@@ -603,6 +605,6 @@ export default function Game() {
           )}
         </div>
       </Modal>
-    </GameLayout>
+    </div>
   );
 }

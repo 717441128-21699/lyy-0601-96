@@ -104,7 +104,11 @@ export default function QuizPage() {
   }, [loadNewQuestion]);
 
   const handleBackToMap = useCallback(() => {
-    navigate('/game/map');
+    if (window.history.length > 1) {
+      navigate(-1);
+    } else {
+      navigate('/game');
+    }
   }, [navigate]);
 
   const formatTime = (timestamp: number) => {

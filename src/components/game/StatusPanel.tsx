@@ -8,7 +8,7 @@ import ProgressBar from '@/components/ui/ProgressBar';
 import { usePlayerStore } from '@/store/usePlayerStore';
 import { useGameStore } from '@/store/useGameStore';
 import { cn } from '@/lib/utils';
-import type { Teammate, TeammateStatus } from '@/types';
+import type { TeammateStatus } from '@/types';
 
 const roomNameMap: Record<string, string> = {
   classroom: '教室',
@@ -29,13 +29,12 @@ const statusColorMap: Record<TeammateStatus, { variant: 'success' | 'warning' | 
   normal: { variant: 'success', label: '正常' },
   injured: { variant: 'warning', label: '受伤' },
   unconscious: { variant: 'danger', label: '昏迷' },
-  rescued: { variant: 'info', label: '已救援' },
+  rescued: { variant: 'success', label: '已救援' },
 };
 
 export default function StatusPanel() {
   const navigate = useNavigate();
-  const { health, stamina, morale, teammates, rescuedTeammateIds, rescueTeammate } = usePlayerStore();
-  const { rescuedTeammates: gameRescuedCount } = useGameStore();
+  const { health, stamina, morale, teammates, rescuedTeammateIds } = usePlayerStore();
 
   const rescueStats = {
     total: teammates.length,

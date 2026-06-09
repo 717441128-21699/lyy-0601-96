@@ -1,7 +1,8 @@
 import { motion } from 'framer-motion';
 import { ArrowLeft } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import Button from '@/components/ui/Button';
+import GameNavigation from '@/components/layout/GameNavigation';
 import { cn } from '@/lib/utils';
 import { ReactNode } from 'react';
 
@@ -19,9 +20,18 @@ export default function GamePageLayout({
   className,
 }: GamePageLayoutProps) {
   const navigate = useNavigate();
+  const location = useLocation();
 
   const handleBack = () => {
-    navigate('/game');
+    if (location.pathname === '/game' || location.pathname.startsWith('/game/')) {
+      if (window.history.length > 1) {
+        navigate(-1);
+      } else {
+        navigate('/game');
+      }
+    } else {
+      navigate('/');
+    }
   };
 
   return (
@@ -50,7 +60,7 @@ export default function GamePageLayout({
         </div>
       </div>
 
-      <main className="max-w-6xl mx-auto px-4 py-6">
+      <main className="max-w-6xl mx-auto px-4 py-6 pb-24">
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
@@ -60,6 +70,8 @@ export default function GamePageLayout({
           {children}
         </motion.div>
       </main>
+
+      <GameNavigation />
     </div>
   );
 }

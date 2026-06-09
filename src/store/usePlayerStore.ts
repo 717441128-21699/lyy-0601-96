@@ -17,12 +17,12 @@ interface PlayerActions {
   updateStamina: (delta: number) => void;
   updateMorale: (delta: number) => void;
   healTeammate: (teammateId: string) => void;
-  addItem: (itemId: string, quantity: number, roomId?: string) => void;
+  addItem: (itemId: string, quantity: number, roomId?: string, scenario?: ScenarioType) => void;
   removeItem: (itemId: string, quantity: number) => void;
   useItem: (itemId: string) => void;
   updateTeammateStatus: (teammateId: string, status: TeammateStatus) => void;
   initializeTeammates: (scenario: ScenarioType) => void;
-  rescueTeammate: (teammateId: string) => void;
+  rescueTeammate: (teammateId: string, rescueItem?: string) => void;
   resetPlayer: () => void;
 }
 
@@ -73,7 +73,7 @@ export const usePlayerStore = create<PlayerState & PlayerActions>()(
     }));
   },
 
-  addItem: (itemId, quantity, roomId) => {
+  addItem: (itemId, quantity, roomId, scenario) => {
     set((state) => {
       const existingItem = state.inventory.find((item) => item.itemId === itemId);
       if (existingItem) {
@@ -94,6 +94,7 @@ export const usePlayerStore = create<PlayerState & PlayerActions>()(
             acquiredAt: Date.now(),
             used: false,
             roomId,
+            scenario,
           },
         ],
       };
@@ -127,7 +128,7 @@ export const usePlayerStore = create<PlayerState & PlayerActions>()(
     }));
   },
 
-  rescueTeammate: (teammateId) => {
+  rescueTeammate: (teammateId, rescueItem?) => {
     set((state) => {
       if (state.rescuedTeammateIds.includes(teammateId)) {
         return state;
@@ -136,7 +137,7 @@ export const usePlayerStore = create<PlayerState & PlayerActions>()(
         rescuedTeammateIds: [...state.rescuedTeammateIds, teammateId],
         teammates: state.teammates.map((t) =>
           t.id === teammateId
-            ? { ...t, status: 'rescued' as TeammateStatus, rescueTime: Date.now() }
+            ? { ...t, status: 'rescued' as TeammateStatus, rescueTime: Date.now(), rescueItem }
             : t
         ),
       };
@@ -152,7 +153,8 @@ export const usePlayerStore = create<PlayerState & PlayerActions>()(
   },
 
   initializeTeammates: (scenario) => {
-    const teammates: Record<string, Teammate[]> = {
+    const { rescuedTeammateIds, teammates: existingTeammates } = get();
+    const templateTeammates: Record<string, Teammate[]> = {
       earthquake: [
         { id: 't1', name: '小明', avatar: '👦', health: 80, maxHealth: 100, status: 'injured', injury: '腿部擦伤', injuryDescription: '被坠落物砸伤，需要包扎', position: 'hallway' },
         { id: 't2', name: '小红', avatar: '👧', health: 100, maxHealth: 100, status: 'normal', position: 'classroom' },
@@ -169,7 +171,21 @@ export const usePlayerStore = create<PlayerState & PlayerActions>()(
         { id: 't3', name: '小刚', avatar: '🧑', health: 55, maxHealth: 100, status: 'injured', injury: '扭伤', injuryDescription: '脚踝扭伤，无法行走', position: 'dormitory' },
       ],
     };
-    set({ teammates: teammates[scenario] || teammates.earthquake });
+    const baseTeammates = templateTeammates[scenario] || templateTeammates.earthquake;
+    const initializedTeammates = baseTeammates.map((teammate) => {
+      if (rescuedTeammateIds.includes(teammate.id)) {
+        const existing = existingTeammates.find(t => t.id === teammate.id);
+        return {
+          ...teammate,
+          status: 'rescued' as TeammateStatus,
+          health: teammate.maxHealth,
+          rescueTime: existing?.rescueTime || Date.now(),
+          rescueItem: existing?.rescueItem,
+        };
+      }
+      return teammate;
+    });
+    set({ teammates: initializedTeammates });
   },
 
   resetPlayer: () => {

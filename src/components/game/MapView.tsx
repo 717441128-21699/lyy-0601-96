@@ -73,9 +73,9 @@ const roomTypeColors: Record<string, { bg: string; border: string; icon: string 
 };
 
 export default function MapView({ onRoomClick, onItemCollected }: MapViewProps) {
-  const { scenario, currentRoom, collectItem, hasCollectedItem, collectedItems } = useGameStore();
+  const { scenario, currentRoom, collectItem, hasCollectedItem, checkAndUnlockBadges } = useGameStore();
   const { addItem } = usePlayerStore();
-  const { scenarios, getItemById, getItemsByRoom } = useDataStore();
+  const { scenarios, getItemsByRoom } = useDataStore();
   const [hoveredRoom, setHoveredRoom] = useState<string | null>(null);
   const [collectedNotification, setCollectedNotification] = useState<{ itemName: string; emoji: string } | null>(null);
 
@@ -132,7 +132,8 @@ export default function MapView({ onRoomClick, onItemCollected }: MapViewProps) 
   }, [rooms]);
 
   const getRoomItemStats = useCallback((roomId: string) => {
-    const roomItems = getItemsByRoom(roomId);
+    if (!scenario) return { total: 0, remaining: 0, items: [] };
+    const roomItems = getItemsByRoom(roomId, scenario);
     const collected = roomItems.filter(item => hasCollectedItem(roomId, item.id)).length;
     return {
       total: roomItems.length,
@@ -142,20 +143,26 @@ export default function MapView({ onRoomClick, onItemCollected }: MapViewProps) 
         collected: hasCollectedItem(roomId, item.id),
       })),
     };
-  }, [getItemsByRoom, hasCollectedItem]);
+  }, [scenario, getItemsByRoom, hasCollectedItem]);
 
   const autoCollectItems = useCallback((roomId: string) => {
-    const roomItems = getItemsByRoom(roomId);
+    if (!scenario) return;
+    const roomItems = getItemsByRoom(roomId, scenario);
+    let collected = false;
     roomItems.forEach(item => {
       if (!hasCollectedItem(roomId, item.id)) {
         collectItem(roomId, item.id);
-        addItem(item.id, 1, roomId);
+        addItem(item.id, 1, roomId, scenario);
         setCollectedNotification({ itemName: item.name, emoji: item.emoji });
         onItemCollected?.(item.id, item.name);
         setTimeout(() => setCollectedNotification(null), 2000);
+        collected = true;
       }
     });
-  }, [getItemsByRoom, hasCollectedItem, collectItem, addItem, onItemCollected]);
+    if (collected) {
+      checkAndUnlockBadges();
+    }
+  }, [scenario, getItemsByRoom, hasCollectedItem, collectItem, addItem, onItemCollected, checkAndUnlockBadges]);
 
   useEffect(() => {
     if (currentRoom?.id) {

@@ -36,7 +36,9 @@ interface DataActions {
   getScenarioById: (id: string) => Scenario | undefined;
   getQuestionsByScenario: (scenario: ScenarioType) => QuizQuestion[];
   getRandomQuestion: (scenario: ScenarioType) => QuizQuestion | undefined;
-  getItemsByRoom: (roomId: string) => Item[];
+  getItemsByRoom: (roomId: string, scenario?: ScenarioType) => Item[];
+  getItemsByScenarioAndRoom: (scenario: ScenarioType, roomId: string) => Item[];
+  getRoomsByScenario: (scenario: ScenarioType) => Array<{ id: string; name: string; type: string; items: string[]; neighbors: string[]; dangerTip?: string }>;
   getItemById: (id: string) => Item | undefined;
   getBadgeById: (id: string) => Badge | undefined;
 }
@@ -204,8 +206,17 @@ export const useDataStore = create<DataState & DataActions>()((set, get) => ({
     return scenarioQuestions[randomIndex];
   },
 
-  getItemsByRoom: (roomId) => {
+  getItemsByRoom: (roomId, scenario) => {
     const { items } = get();
+    
+    if (scenario) {
+      const scenarioRooms = get().getRoomsByScenario(scenario);
+      const room = scenarioRooms.find((r: Record<string, unknown>) => r.id === roomId);
+      if (!room || !room.items) return [];
+      const roomItemIds = room.items as string[];
+      return items.filter((item) => roomItemIds.includes(item.id));
+    }
+    
     const allRooms = [
       ...(fireScenario.rooms || []),
       ...(earthquakeScenario.rooms || []),
@@ -215,6 +226,20 @@ export const useDataStore = create<DataState & DataActions>()((set, get) => ({
     if (!room || !room.items) return [];
     const roomItemIds = room.items as string[];
     return items.filter((item) => roomItemIds.includes(item.id));
+  },
+
+  getItemsByScenarioAndRoom: (scenario, roomId) => {
+    return get().getItemsByRoom(roomId, scenario);
+  },
+
+  getRoomsByScenario: (scenario) => {
+    const scenarioMap: Record<ScenarioType, typeof fireScenario> = {
+      fire: fireScenario as typeof fireScenario,
+      earthquake: earthquakeScenario as typeof fireScenario,
+      rainstorm: rainstormScenario as typeof fireScenario,
+    };
+    const data = scenarioMap[scenario];
+    return (data?.rooms as Array<{ id: string; name: string; type: string; items: string[]; neighbors: string[]; dangerTip?: string }>) || [];
   },
 
   getItemById: (id) => {

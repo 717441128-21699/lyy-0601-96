@@ -37,7 +37,6 @@ import {
 } from 'recharts';
 import Button from '@/components/ui/Button';
 import Card, { CardHeader, CardContent, CardTitle, CardDescription } from '@/components/ui/Card';
-import ProgressBar from '@/components/ui/ProgressBar';
 import Badge from '@/components/ui/Badge';
 import { useGameStore } from '@/store/useGameStore';
 import { usePlayerStore } from '@/store/usePlayerStore';
@@ -92,10 +91,6 @@ export default function Result() {
     difficulty,
     className,
     choiceHistory,
-    correctChoices,
-    wrongChoices,
-    knowledgePoints,
-    rescuedTeammates,
     survivalTime,
     unlockedBadges,
     isCompleted,
@@ -108,7 +103,7 @@ export default function Result() {
   } = useGameStore();
 
   const { resetPlayer, teammates, itemsUsed, rescuedTeammateIds } = usePlayerStore();
-  const { badges, classRankings, loadAllData, questions, getItemById, getItemsByRoom } = useDataStore();
+  const { badges, classRankings, loadAllData, questions, getItemsByRoom } = useDataStore();
 
   useEffect(() => {
     loadAllData();
@@ -117,6 +112,36 @@ export default function Result() {
       navigate('/');
     }
   }, [loadAllData, isCompleted, navigate, checkAndUnlockBadges]);
+
+  const { correctChoices, wrongChoices, knowledgePoints, maxConsecutiveCorrect } = useMemo(() => {
+    const correctCount = quizRecords.filter((r: QuizRecord) => r.isCorrect).length;
+    const wrongCount = quizRecords.filter((r: QuizRecord) => !r.isCorrect).length;
+    const uniqueKnowledgePoints = new Set(
+      quizRecords
+        .filter((r: QuizRecord) => r.isCorrect)
+        .map((r: QuizRecord) => r.knowledgePoint)
+    );
+
+    let maxConsecutive = 0;
+    let currentConsecutive = 0;
+    quizRecords.forEach((r: QuizRecord) => {
+      if (r.isCorrect) {
+        currentConsecutive++;
+        maxConsecutive = Math.max(maxConsecutive, currentConsecutive);
+      } else {
+        currentConsecutive = 0;
+      }
+    });
+
+    return {
+      correctChoices: correctCount,
+      wrongChoices: wrongCount,
+      knowledgePoints: uniqueKnowledgePoints.size,
+      maxConsecutiveCorrect: maxConsecutive,
+    };
+  }, [quizRecords]);
+
+  const actualRescuedCount = rescuedTeammateIds.length;
 
   const scoreBreakdown = useMemo(() => {
     return calculateScore({
@@ -127,11 +152,11 @@ export default function Result() {
       correctChoices,
       wrongChoices,
       knowledgePoints,
-      rescuedTeammates,
+      rescuedTeammates: actualRescuedCount,
       survivalTime,
       isCompleted,
     } as unknown as Parameters<typeof calculateScore>[0]);
-  }, [scenario, difficulty, score, correctChoices, wrongChoices, knowledgePoints, rescuedTeammates, survivalTime, isCompleted]);
+  }, [scenario, difficulty, score, correctChoices, wrongChoices, knowledgePoints, actualRescuedCount, survivalTime, isCompleted]);
 
   const finalGrade = useMemo((): RatingGrade => {
     return rating || calculateGrade(scoreBreakdown.totalScore);
@@ -157,7 +182,7 @@ export default function Result() {
     },
     {
       subject: '团队协作',
-      score: Math.min(rescuedTeammates * 33, 100),
+      score: Math.min(actualRescuedCount * 33, 100),
       fullMark: 100,
     },
     {
@@ -170,7 +195,7 @@ export default function Result() {
       score: Math.round(scoreBreakdown.timeScore / 2),
       fullMark: 100,
     },
-  ], [correctChoices, wrongChoices, knowledgePoints, rescuedTeammates, survivalTime, scoreBreakdown.timeScore]);
+  ], [correctChoices, wrongChoices, knowledgePoints, actualRescuedCount, survivalTime, scoreBreakdown.timeScore]);
 
   const errorTimeline = useMemo(() => {
     return choiceHistory
@@ -211,10 +236,14 @@ export default function Result() {
   };
 
   const badgesWithStatus = useMemo(() => {
-    return badges.map((badge: BadgeType) => ({
-      ...badge,
-      unlocked: unlockedBadges.includes(badge.id),
-    }));
+    return badges.map((badge: BadgeType) => {
+      const unlockedRecord = unlockedBadges.find(b => b.badgeId === badge.id);
+      return {
+        ...badge,
+        unlocked: !!unlockedRecord,
+        unlockedAt: unlockedRecord?.unlockedAt,
+      };
+    });
   }, [badges, unlockedBadges]);
 
   const itemCollectionStats = useMemo(() => {
@@ -487,35 +516,85 @@ export default function Result() {
             </CardHeader>
             <CardContent>
               <div className="grid grid-cols-4 gap-3">
-                {badgesWithStatus.map((badge: BadgeType & { unlocked: boolean }, index: number) => (
+                {badgesWithStatus.map((badge: BadgeType & { unlocked: boolean; unlockedAt?: number }, index: number) => (
                   <motion.div
                     key={badge.id}
                     initial={{ scale: 0, opacity: 0 }}
-                    animate={{ scale: 1, opacity: 1 }}
-                    transition={{ delay: index * 0.05, type: 'spring' }}
+                    animate={{ 
+                      scale: 1, 
+                      opacity: 1,
+                      boxShadow: badge.unlocked 
+                        ? ['0 0 0 rgba(234, 179, 8, 0)', '0 0 20px rgba(234, 179, 8, 0.5)', '0 0 0 rgba(234, 179, 8, 0)']
+                        : '0 0 0 rgba(0, 0, 0, 0)'
+                    }}
+                    transition={{ 
+                      delay: index * 0.08, 
+                      type: 'spring',
+                      boxShadow: {
+                        duration: 2,
+                        repeat: badge.unlocked ? Infinity : 0,
+                        repeatType: 'reverse',
+                      }
+                    }}
                     className={cn(
-                      'relative group aspect-square rounded-xl flex flex-col items-center justify-center p-2 transition-all duration-300',
+                      'relative group aspect-square rounded-xl flex flex-col items-center justify-center p-2 transition-all duration-300 cursor-pointer',
                       badge.unlocked
-                        ? 'bg-gradient-to-br from-yellow-50 to-amber-100 dark:from-yellow-900/20 dark:to-amber-900/20 border-2 border-yellow-300 dark:border-yellow-700'
-                        : 'bg-gray-100 dark:bg-dark-800 border-2 border-gray-200 dark:border-dark-700 opacity-60'
+                        ? 'bg-gradient-to-br from-yellow-50 to-amber-100 dark:from-yellow-900/30 dark:to-amber-900/30 border-2 border-yellow-400 dark:border-yellow-600 shadow-lg hover:scale-105'
+                        : 'bg-gray-100 dark:bg-dark-800 border-2 border-gray-200 dark:border-dark-700 opacity-60 hover:opacity-80'
                     )}
                   >
-                    <span className={cn('text-3xl', !badge.unlocked && 'grayscale')}>
+                    {badge.unlocked && (
+                      <motion.div
+                        initial={{ opacity: 0, scale: 0.8 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        transition={{ delay: index * 0.08 + 0.3 }}
+                        className="absolute inset-0 rounded-xl overflow-hidden"
+                      >
+                        <div className="absolute inset-0 bg-gradient-to-tr from-yellow-300/20 via-transparent to-amber-400/20 dark:from-yellow-500/20 dark:to-amber-500/20" />
+                      </motion.div>
+                    )}
+                    
+                    <motion.span
+                      animate={badge.unlocked ? {
+                        scale: [1, 1.1, 1],
+                      } : {}}
+                      transition={{
+                        duration: 2,
+                        repeat: badge.unlocked ? Infinity : 0,
+                        repeatType: 'reverse',
+                      }}
+                      className={cn('text-3xl relative z-10', !badge.unlocked && 'grayscale')}
+                    >
                       {badge.icon}
-                    </span>
+                    </motion.span>
+                    
                     <span className={cn(
-                      'text-xs font-medium mt-1 text-center truncate w-full',
+                      'text-xs font-medium mt-1 text-center truncate w-full relative z-10',
                       badge.unlocked ? 'text-yellow-700 dark:text-yellow-400' : 'text-gray-500 dark:text-gray-400'
                     )}>
                       {badge.name}
                     </span>
 
-                    <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-40 p-3 bg-gray-900 text-white text-xs rounded-lg opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-50">
-                      <p className="font-semibold">{badge.name}</p>
-                      <p className="text-gray-300 mt-1">{badge.description}</p>
-                      <p className="text-yellow-400 mt-1 text-xs">
-                        {badge.unlocked ? '✓ 已解锁' : `解锁条件：${badge.requirement}`}
-                      </p>
+                    <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-48 p-3 bg-gray-900 text-white text-xs rounded-lg opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-50 shadow-xl">
+                      <p className="font-semibold text-sm mb-1">{badge.name}</p>
+                      <p className="text-gray-300 mb-2">{badge.description}</p>
+                      {badge.unlocked ? (
+                        <>
+                          <p className="text-green-400 font-medium flex items-center gap-1">
+                            <CheckCircle2 className="w-3 h-3" />
+                            已解锁
+                          </p>
+                          {badge.unlockedAt && (
+                            <p className="text-gray-400 mt-1 text-xs">
+                              解锁时间：{formatTime(badge.unlockedAt)}
+                            </p>
+                          )}
+                        </>
+                      ) : (
+                        <p className="text-yellow-400 text-xs">
+                          解锁条件：{badge.requirement}
+                        </p>
+                      )}
                     </div>
                   </motion.div>
                 ))}
@@ -665,7 +744,14 @@ export default function Result() {
                 <Target className="w-5 h-5 text-orange-500" />
                 答题记录
               </CardTitle>
-              <CardDescription>共完成 {quizRecords.length} 道题目，正确率 {quizRecords.length > 0 ? Math.round((correctChoices / Math.max(1, quizRecords.length)) * 100) : 0}%</CardDescription>
+              <CardDescription>
+                共完成 {quizRecords.length} 道题目，
+                正确 <span className="text-green-600 dark:text-green-400 font-medium">{correctChoices}</span> 道，
+                错误 <span className="text-red-600 dark:text-red-400 font-medium">{wrongChoices}</span> 道，
+                知识点 <span className="text-purple-600 dark:text-purple-400 font-medium">{knowledgePoints}</span> 个，
+                最高连续答对 <span className="text-blue-600 dark:text-blue-400 font-medium">{maxConsecutiveCorrect}</span> 次，
+                正确率 {quizRecords.length > 0 ? Math.round((correctChoices / Math.max(1, quizRecords.length)) * 100) : 0}%
+              </CardDescription>
             </CardHeader>
             <CardContent>
               <div className="space-y-4 max-h-96 overflow-y-auto">

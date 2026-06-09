@@ -1,7 +1,7 @@
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { User, Heart, MapPin, AlertCircle, CheckCircle2, XCircle, ArrowLeft, Package, Info } from 'lucide-react';
+import { User, Heart, MapPin, AlertCircle, CheckCircle2, XCircle, ArrowLeft, Package, Info, Clock, UserCheck } from 'lucide-react';
 import GamePageLayout from './GamePageLayout';
 import Card, { CardHeader, CardContent, CardTitle } from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
@@ -25,7 +25,7 @@ export default function TeammatePage() {
   const { teammateId } = useParams<{ teammateId: string }>();
   const navigate = useNavigate();
   const { teammates, inventory, removeItem, healTeammate, updateTeammateStatus, rescueTeammate: rescueTeammateInPlayerStore } = usePlayerStore();
-  const { rescueTeammate: rescueTeammateInGameStore, addScore } = useGameStore();
+  const { rescueTeammate: rescueTeammateInGameStore, checkAndUnlockBadges } = useGameStore();
   const { items } = useDataStore();
   const [teammate, setTeammate] = useState<Teammate | null>(null);
   const [selectedItem, setSelectedItem] = useState<MedicalItem | null>(null);
@@ -62,16 +62,6 @@ export default function TeammatePage() {
       recommendedFor: ['头部受伤', '昏迷', '烧伤', '重伤', '扭伤'],
     },
   ];
-
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'normal': return 'text-green-500';
-      case 'injured': return 'text-yellow-500';
-      case 'unconscious': return 'text-red-500';
-      case 'rescued': return 'text-blue-500';
-      default: return 'text-gray-500';
-    }
-  };
 
   const getStatusBg = (status: string) => {
     switch (status) {
@@ -123,6 +113,15 @@ export default function TeammatePage() {
   const handleRescue = () => {
     if (!selectedItem || !teammate) return;
 
+    if (teammate.status === 'rescued') {
+      setRescueResult({
+        success: false,
+        message: `${teammate.name} 已经被救援，无需重复救治！`,
+      });
+      setShowResult(true);
+      return;
+    }
+
     if (!canRescue(selectedItem)) {
       setRescueResult({
         success: false,
@@ -135,8 +134,9 @@ export default function TeammatePage() {
     removeItem(selectedItem.item.id, selectedItem.requiredQuantity);
     healTeammate(teammate.id);
     updateTeammateStatus(teammate.id, 'rescued');
-    rescueTeammateInPlayerStore(teammate.id);
+    rescueTeammateInPlayerStore(teammate.id, selectedItem.item.id);
     rescueTeammateInGameStore(teammate.id);
+    checkAndUnlockBadges();
 
     const effectiveness = isRecommendedItem(selectedItem) ? '效果极佳！' : '虽然不是最佳选择，但也起到了作用。';
     setRescueResult({
@@ -147,7 +147,11 @@ export default function TeammatePage() {
   };
 
   const handleBack = () => {
-    navigate('/game/status');
+    if (window.history.length > 1) {
+      navigate(-1);
+    } else {
+      navigate('/game/status');
+    }
   };
 
   if (!teammate) {
@@ -164,18 +168,121 @@ export default function TeammatePage() {
     );
   }
 
-  if (teammate.status === 'normal' || teammate.status === 'rescued') {
+  if (teammate.status === 'normal') {
     return (
       <GamePageLayout title="队友救治" className="flex items-center justify-center min-h-96">
         <div className="text-center">
           <CheckCircle2 className="w-12 h-12 text-green-500 mx-auto mb-4" />
           <p className="text-gray-500 dark:text-gray-400 mb-4">
-            {teammate.status === 'rescued' ? `${teammate.name} 已经被成功救治！` : `${teammate.name} 状态良好，无需救治。`}
+            {teammate.name} 状态良好，无需救治。
           </p>
           <Button onClick={handleBack} leftIcon={<ArrowLeft className="w-4 h-4" />}>
             返回状态页面
           </Button>
         </div>
+      </GamePageLayout>
+    );
+  }
+
+  if (teammate.status === 'rescued') {
+    const formatTime = (timestamp: number) => {
+      return new Date(timestamp).toLocaleString('zh-CN', {
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      });
+    };
+
+    const getItemName = (itemId: string) => {
+      const names: Record<string, string> = {
+        bandage: '绷带',
+        medicine: '药品',
+        firstAidKit: '急救包',
+      };
+      return names[itemId] || itemId;
+    };
+
+    return (
+      <GamePageLayout title="队友救治" className="space-y-6">
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <UserCheck className="w-5 h-5 text-green-500" />
+              已成功救援
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="flex items-start gap-6">
+              <motion.div
+                initial={{ scale: 0.8, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                className="text-7xl"
+              >
+                {teammate.avatar}
+              </motion.div>
+              <div className="flex-1 space-y-4">
+                <div className="flex items-center gap-4">
+                  <h2 className="text-2xl font-bold text-gray-900 dark:text-white">{teammate.name}</h2>
+                  <span className={cn('px-3 py-1 rounded-full text-sm font-medium', getStatusBg(teammate.status))}>
+                    {getStatusLabel(teammate.status)}
+                  </span>
+                </div>
+
+                <div className="p-4 bg-green-50 dark:bg-green-900/20 rounded-xl space-y-3">
+                  <div className="flex items-center gap-2 text-green-700 dark:text-green-400">
+                    <CheckCircle2 className="w-5 h-5" />
+                    <span className="font-semibold">救援成功</span>
+                  </div>
+                  
+                  {teammate.rescueTime && (
+                    <div className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400">
+                      <Clock className="w-4 h-4" />
+                      <span>救援时间：{formatTime(teammate.rescueTime)}</span>
+                    </div>
+                  )}
+                  
+                  {teammate.rescueItem && (
+                    <div className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400">
+                      <Package className="w-4 h-4" />
+                      <span>使用物资：{getItemName(teammate.rescueItem)}</span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400">
+                  <MapPin className="w-4 h-4 text-primary-500" />
+                  <span>位置：{getRoomName(teammate.position)}</span>
+                </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Info className="w-5 h-5 text-blue-500" />
+              救治记录
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="p-4 bg-blue-50 dark:bg-blue-900/20 rounded-xl">
+              <p className="text-blue-700 dark:text-blue-300 text-sm">
+                {teammate.name} 已成功获救，无需再次救治。你可以继续探索其他区域或救治其他受伤的队友。
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Button
+          onClick={handleBack}
+          leftIcon={<ArrowLeft className="w-4 h-4" />}
+          className="w-full"
+        >
+          返回状态页面
+        </Button>
       </GamePageLayout>
     );
   }

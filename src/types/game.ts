@@ -63,6 +63,7 @@ export interface QuizRecord {
 }
 
 export interface CollectedItemRecord {
+  scenario: ScenarioType;
   roomId: string;
   itemId: string;
   collectedAt: number;

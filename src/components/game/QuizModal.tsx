@@ -22,7 +22,16 @@ export default function QuizModal({ isOpen, onClose, question, onAnswer }: QuizM
   const [timeLeft, setTimeLeft] = useState(30);
   const startTimeRef = useRef<number>(0);
 
-  const { completeQuiz, recordQuiz, currentRoom } = useGameStore();
+  const {
+    completeQuiz,
+    recordQuiz,
+    currentRoom,
+    addScore,
+    addKnowledgePoint,
+    incrementConsecutiveCorrect,
+    resetConsecutiveCorrect,
+    checkAndUnlockBadges,
+  } = useGameStore();
   const { updateHealth } = usePlayerStore();
 
   const displayQuestion: QuizQuestion = question || {
@@ -81,10 +90,6 @@ export default function QuizModal({ isOpen, onClose, question, onAnswer }: QuizM
     const isCorrect = selectedIndex === displayQuestion.correctIndex;
     const timeTaken = Math.round((Date.now() - startTimeRef.current) / 1000);
 
-    if (!isCorrect) {
-      updateHealth(-(displayQuestion.healthPenalty || 10));
-    }
-
     const quizRecord: QuizRecord = {
       id: `quiz_${Date.now()}`,
       timestamp: Date.now(),
@@ -103,6 +108,17 @@ export default function QuizModal({ isOpen, onClose, question, onAnswer }: QuizM
 
     completeQuiz(isCorrect, displayQuestion.id, selectedIndex ?? -1, timeTaken);
     recordQuiz(quizRecord);
+
+    if (isCorrect) {
+      addScore(displayQuestion.scoreReward || 10);
+      addKnowledgePoint();
+      incrementConsecutiveCorrect();
+    } else {
+      updateHealth(-(displayQuestion.healthPenalty || 10));
+      resetConsecutiveCorrect();
+    }
+
+    checkAndUnlockBadges();
 
     onAnswer(selectedIndex ?? -1, isCorrect);
     onClose();

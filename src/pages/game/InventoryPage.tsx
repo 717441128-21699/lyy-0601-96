@@ -1,11 +1,12 @@
 import { motion, AnimatePresence } from 'framer-motion';
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { Package, Clock, MapPin, Info, X, CheckCircle2 } from 'lucide-react';
 import GamePageLayout from './GamePageLayout';
 import Card, { CardHeader, CardContent, CardTitle } from '@/components/ui/Card';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import ProgressBar from '@/components/ui/ProgressBar';
+import Badge from '@/components/ui/Badge';
 import { usePlayerStore } from '@/store/usePlayerStore';
 import { useGameStore } from '@/store/useGameStore';
 import { useDataStore } from '@/store/useDataStore';
@@ -17,6 +18,26 @@ interface InventoryItemWithDetails {
   inventoryItem: InventoryItem;
 }
 
+const scenarioNameMap: Record<string, string> = {
+  earthquake: '地震逃生',
+  rainstorm: '暴雨防灾',
+  fire: '火灾逃生',
+};
+
+const getRoomName = (roomId: string) => {
+  const roomNames: Record<string, string> = {
+    classroom: '教室',
+    hallway: '走廊',
+    staircase: '楼梯间',
+    playground: '操场',
+    toilet: '厕所',
+    storage: '储物室',
+    office: '办公室',
+    dormitory: '宿舍',
+  };
+  return roomNames[roomId] || roomId;
+};
+
 interface ItemDetailModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -25,9 +46,10 @@ interface ItemDetailModalProps {
   onUse: () => void;
   collectedAt?: number;
   roomId?: string;
+  scenario?: string;
 }
 
-function ItemDetailModal({ isOpen, onClose, item, inventoryItem, onUse, collectedAt, roomId }: ItemDetailModalProps) {
+function ItemDetailModal({ isOpen, onClose, item, inventoryItem, onUse, collectedAt, roomId, scenario }: ItemDetailModalProps) {
   if (!item || !inventoryItem) return null;
 
   const formatTime = (timestamp: number) => {
@@ -54,20 +76,6 @@ function ItemDetailModal({ isOpen, onClose, item, inventoryItem, onUse, collecte
 
   const getEffectColor = (value: number) => {
     return value > 0 ? 'text-green-500' : 'text-red-500';
-  };
-
-  const getRoomName = (roomId: string) => {
-    const roomNames: Record<string, string> = {
-      classroom: '教室',
-      hallway: '走廊',
-      staircase: '楼梯间',
-      playground: '操场',
-      toilet: '厕所',
-      storage: '储物室',
-      office: '办公室',
-      dormitory: '宿舍',
-    };
-    return roomNames[roomId] || roomId;
   };
 
   return (
@@ -116,6 +124,16 @@ function ItemDetailModal({ isOpen, onClose, item, inventoryItem, onUse, collecte
               </div>
             </div>
           </div>
+
+          {scenario && (
+            <div className="flex items-start gap-3">
+              <span className="text-xl flex-shrink-0 mt-0.5">📋</span>
+              <div>
+                <p className="font-medium text-gray-900 dark:text-white">所属剧本</p>
+                <p className="text-sm text-gray-600 dark:text-gray-400">{scenarioNameMap[scenario] || scenario}</p>
+              </div>
+            </div>
+          )}
 
           {collectedAt && (
             <div className="flex items-start gap-3">
@@ -220,10 +238,24 @@ export default function InventoryPage() {
     setTimeout(() => setUseSuccess(null), 2000);
   };
 
-  const getCollectedInfo = (itemId: string) => {
-    const record = collectedItems.find(c => c.itemId === itemId);
-    return record;
+  const getCollectedInfo = (itemId: string, scenario?: string) => {
+    if (scenario) {
+      return collectedItems.find(c => c.itemId === itemId && c.scenario === scenario);
+    }
+    return collectedItems.find(c => c.itemId === itemId);
   };
+
+  const groupedInventory = useMemo(() => {
+    const groups: Record<string, InventoryItemWithDetails[]> = {};
+    inventoryWithDetails.forEach(item => {
+      const scenario = item.inventoryItem.scenario || 'unknown';
+      if (!groups[scenario]) {
+        groups[scenario] = [];
+      }
+      groups[scenario].push(item);
+    });
+    return groups;
+  }, [inventoryWithDetails]);
 
   return (
     <GamePageLayout title="物资背包" className="space-y-6">
@@ -300,42 +332,63 @@ export default function InventoryPage() {
             <CardTitle>物资详情列表</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="space-y-3">
-              {inventoryWithDetails.map(({ item, inventoryItem }, index) => {
-                const collectedInfo = getCollectedInfo(item.id);
-                return (
-                  <motion.div
-                    key={item.id}
-                    initial={{ x: -20, opacity: 0 }}
-                    animate={{ x: 0, opacity: 1 }}
-                    transition={{ delay: index * 0.05 }}
-                    onClick={() => handleItemClick({ item, inventoryItem })}
-                    className="flex items-center gap-4 p-4 bg-gray-50 dark:bg-dark-800 rounded-xl cursor-pointer hover:bg-gray-100 dark:hover:bg-dark-700 transition-colors"
-                  >
-                    <span className="text-3xl">{item.emoji}</span>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold text-gray-900 dark:text-white">{item.name}</span>
-                        <span className="text-xs text-gray-500 dark:text-gray-400">x{inventoryItem.quantity}</span>
-                      </div>
-                      <p className="text-sm text-gray-500 dark:text-gray-400 truncate mt-1">{item.description}</p>
-                      <div className="flex items-center gap-4 mt-2">
-                        <div className="flex-1">
-                          <ProgressBar
-                            value={inventoryItem.quantity}
-                            max={item.maxStack}
-                            size="sm"
-                            color="primary"
-                          />
-                        </div>
-                        <span className="text-xs text-gray-400 dark:text-gray-500">
-                          {inventoryItem.quantity}/{item.maxStack}
-                        </span>
-                      </div>
-                    </div>
-                  </motion.div>
-                );
-              })}
+            <div className="space-y-6">
+              {Object.entries(groupedInventory).map(([scenario, items], groupIndex) => (
+                <div key={scenario}>
+                  <div className="flex items-center gap-2 mb-3">
+                    <span className="text-lg">📋</span>
+                    <h3 className="font-semibold text-gray-900 dark:text-white">
+                      {scenarioNameMap[scenario] || scenario || '未指定剧本'}
+                    </h3>
+                    <Badge variant="secondary" size="sm">
+                      {items.length} 件
+                    </Badge>
+                  </div>
+                  <div className="space-y-3 ml-4">
+                    {items.map(({ item, inventoryItem }, index) => {
+                      const collectedInfo = getCollectedInfo(item.id, inventoryItem.scenario);
+                      return (
+                        <motion.div
+                          key={`${scenario}-${item.id}`}
+                          initial={{ x: -20, opacity: 0 }}
+                          animate={{ x: 0, opacity: 1 }}
+                          transition={{ delay: groupIndex * 0.1 + index * 0.05 }}
+                          onClick={() => handleItemClick({ item, inventoryItem })}
+                          className="flex items-center gap-4 p-4 bg-gray-50 dark:bg-dark-800 rounded-xl cursor-pointer hover:bg-gray-100 dark:hover:bg-dark-700 transition-colors"
+                        >
+                          <span className="text-3xl">{item.emoji}</span>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="font-semibold text-gray-900 dark:text-white">{item.name}</span>
+                              <span className="text-xs text-gray-500 dark:text-gray-400">x{inventoryItem.quantity}</span>
+                            </div>
+                            <p className="text-sm text-gray-500 dark:text-gray-400 truncate mt-1">{item.description}</p>
+                            <div className="flex items-center gap-4 mt-2">
+                              <div className="flex-1">
+                                <ProgressBar
+                                  value={inventoryItem.quantity}
+                                  max={item.maxStack}
+                                  size="sm"
+                                  color="primary"
+                                />
+                              </div>
+                              <span className="text-xs text-gray-400 dark:text-gray-500">
+                                {inventoryItem.quantity}/{item.maxStack}
+                              </span>
+                            </div>
+                            {collectedInfo?.roomId && (
+                              <div className="flex items-center gap-1 mt-2 text-xs text-gray-400 dark:text-gray-500">
+                                <MapPin className="w-3 h-3" />
+                                <span>获取地点: {getRoomName(collectedInfo.roomId)}</span>
+                              </div>
+                            )}
+                          </div>
+                        </motion.div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
             </div>
           </CardContent>
         </Card>
@@ -350,8 +403,9 @@ export default function InventoryPage() {
         item={selectedItem}
         inventoryItem={selectedInventoryItem}
         onUse={handleUseItem}
-        collectedAt={selectedItem ? getCollectedInfo(selectedItem.id)?.collectedAt : undefined}
-        roomId={selectedItem ? getCollectedInfo(selectedItem.id)?.roomId : undefined}
+        collectedAt={selectedItem ? getCollectedInfo(selectedItem.id, selectedInventoryItem?.scenario)?.collectedAt : undefined}
+        roomId={selectedItem ? getCollectedInfo(selectedItem.id, selectedInventoryItem?.scenario)?.roomId : undefined}
+        scenario={selectedInventoryItem?.scenario}
       />
     </GamePageLayout>
   );

@@ -13,6 +13,11 @@ import type {
   CollectedItemRecord,
 } from '@/types';
 
+interface UnlockedBadgeRecord {
+  badgeId: string;
+  unlockedAt: number;
+}
+
 interface GameState {
   scenario: ScenarioType | null;
   difficulty: Difficulty;
@@ -22,7 +27,7 @@ interface GameState {
   phase: GamePhase;
   currentRoom: MapRoom | null;
   isCompleted: boolean;
-  unlockedBadges: string[];
+  unlockedBadges: UnlockedBadgeRecord[];
   choiceHistory: ChoiceHistory[];
   currentEvent: GameEvent | null;
   currentQuiz: QuizQuestion | null;
@@ -55,6 +60,7 @@ interface GameActions {
   addScore: (points: number) => void;
   unlockBadge: (badgeId: string) => void;
   checkAndUnlockBadges: () => void;
+  getBadgeUnlockTime: (badgeId: string) => number | null;
   recordChoice: (choice: ChoiceHistory) => void;
   recordQuiz: (record: QuizRecord) => void;
   collectItem: (roomId: string, itemId: string) => void;
@@ -84,7 +90,7 @@ const initialState: GameState = {
   phase: 'exploration',
   currentRoom: null,
   isCompleted: false,
-  unlockedBadges: [],
+  unlockedBadges: [] as UnlockedBadgeRecord[],
   choiceHistory: [],
   currentEvent: null,
   currentQuiz: null,
@@ -105,14 +111,18 @@ const initialState: GameState = {
 };
 
 const BADGE_CONDITIONS: Record<string, (state: GameState) => boolean> = {
-  'survival-master': (s) => s.score >= 800,
-  'knowledge-expert': (s) => s.knowledgePoints >= 5,
-  'team-leader': (s) => s.rescuedTeammates >= 3,
-  'first-aid-expert': (s) => s.rescuedTeammates >= 2,
-  'quick-response': (s) => s.consecutiveCorrectAnswers >= 5,
-  'perfect-clear': (s) => s.wrongChoices === 0 && s.correctChoices >= 5,
+  'survivalMaster': (s) => s.score >= 800,
+  'knowledgeExpert': (s) => s.knowledgePoints >= 5,
+  'teamLeader': (s) => s.rescuedTeammates >= 3,
+  'firstAidExpert': (s) => s.rescuedTeammates >= 2,
+  'quickResponse': (s) => s.consecutiveCorrectAnswers >= 5,
+  'perfectClear': (s) => s.wrongChoices === 0 && s.correctChoices >= 5,
   'explorer': (s) => s.exploredRooms.length >= 6,
-  'safety-officer': (s) => s.totalItemsCollected >= 9,
+  'safetyOfficer': (s) => {
+    if (!s.scenario) return false;
+    const scenarioItems = s.collectedItems.filter(c => c.scenario === s.scenario);
+    return scenarioItems.length >= 9;
+  },
 };
 
 export const useGameStore = create<GameState & GameActions>()(
@@ -122,6 +132,22 @@ export const useGameStore = create<GameState & GameActions>()(
 
       startGame: (scenario, difficulty, className) => {
         const now = Date.now();
+        const existingCollectedItems = get().collectedItems;
+        const scenarioItems = existingCollectedItems.filter(c => c.scenario === scenario);
+        
+        const playerState = localStorage.getItem('player-storage');
+        let rescuedCount = 0;
+        if (playerState) {
+          try {
+            const parsed = JSON.parse(playerState);
+            if (parsed.state && parsed.state.rescuedTeammateIds) {
+              rescuedCount = parsed.state.rescuedTeammateIds.length;
+            }
+          } catch (e) {
+            console.error('Failed to parse player state:', e);
+          }
+        }
+        
         set({
           scenario,
           difficulty,
@@ -139,13 +165,13 @@ export const useGameStore = create<GameState & GameActions>()(
           correctChoices: 0,
           wrongChoices: 0,
           knowledgePoints: 0,
-          rescuedTeammates: 0,
+          rescuedTeammates: rescuedCount,
           exploredRooms: ['classroom'],
           rating: null,
           quizRecords: [],
-          collectedItems: [],
+          collectedItems: existingCollectedItems,
           consecutiveCorrectAnswers: 0,
-          totalItemsCollected: 0,
+          totalItemsCollected: scenarioItems.length,
           startTime: now,
           currentRoom: {
             id: 'classroom',
@@ -192,11 +218,10 @@ export const useGameStore = create<GameState & GameActions>()(
         set({ phase: 'event' });
       },
 
-      completeQuiz: (isCorrect, questionId, selectedIndex, timeTaken) => {
-        const { score } = get();
+      completeQuiz: (isCorrect, _questionId, _selectedIndex, _timeTaken) => {
         if (isCorrect) {
           set({
-            score: score + 10,
+            score: get().score + 10,
             phase: 'exploration',
             correctChoices: get().correctChoices + 1,
           });
@@ -219,19 +244,24 @@ export const useGameStore = create<GameState & GameActions>()(
 
       unlockBadge: (badgeId) => {
         set((state) => ({
-          unlockedBadges: state.unlockedBadges.includes(badgeId)
+          unlockedBadges: state.unlockedBadges.some(b => b.badgeId === badgeId)
             ? state.unlockedBadges
-            : [...state.unlockedBadges, badgeId],
+            : [...state.unlockedBadges, { badgeId, unlockedAt: Date.now() }],
         }));
       },
 
       checkAndUnlockBadges: () => {
         const state = get();
         Object.entries(BADGE_CONDITIONS).forEach(([badgeId, condition]) => {
-          if (!state.unlockedBadges.includes(badgeId) && condition(state)) {
+          if (!state.unlockedBadges.some(b => b.badgeId === badgeId) && condition(state)) {
             get().unlockBadge(badgeId);
           }
         });
+      },
+
+      getBadgeUnlockTime: (badgeId) => {
+        const record = get().unlockedBadges.find(b => b.badgeId === badgeId);
+        return record ? record.unlockedAt : null;
       },
 
       recordChoice: (choice) => {
@@ -247,16 +277,18 @@ export const useGameStore = create<GameState & GameActions>()(
       },
 
       collectItem: (roomId, itemId) => {
-        const { collectedItems } = get();
+        const { collectedItems, scenario } = get();
+        if (!scenario) return;
+        
         const alreadyCollected = collectedItems.some(
-          (c) => c.roomId === roomId && c.itemId === itemId
+          (c) => c.scenario === scenario && c.roomId === roomId && c.itemId === itemId
         );
         if (alreadyCollected) return;
 
         set((state) => ({
           collectedItems: [
             ...state.collectedItems,
-            { roomId, itemId, collectedAt: Date.now() },
+            { scenario, roomId, itemId, collectedAt: Date.now() },
           ],
           totalItemsCollected: state.totalItemsCollected + 1,
         }));
@@ -264,8 +296,10 @@ export const useGameStore = create<GameState & GameActions>()(
       },
 
       hasCollectedItem: (roomId, itemId) => {
-        return get().collectedItems.some(
-          (c) => c.roomId === roomId && c.itemId === itemId
+        const { collectedItems, scenario } = get();
+        if (!scenario) return false;
+        return collectedItems.some(
+          (c) => c.scenario === scenario && c.roomId === roomId && c.itemId === itemId
         );
       },
 
@@ -322,6 +356,21 @@ export const useGameStore = create<GameState & GameActions>()(
       },
 
       rescueTeammate: (teammateId) => {
+        const playerState = localStorage.getItem('player-storage');
+        let rescuedIds: string[] = [];
+        if (playerState) {
+          try {
+            const parsed = JSON.parse(playerState);
+            if (parsed.state && parsed.state.rescuedTeammateIds) {
+              rescuedIds = parsed.state.rescuedTeammateIds;
+            }
+          } catch (e) {
+            console.error('Failed to parse player state:', e);
+          }
+        }
+        if (rescuedIds.includes(teammateId)) {
+          return;
+        }
         set((state) => ({ rescuedTeammates: state.rescuedTeammates + 1 }));
         get().addScore(30);
         get().checkAndUnlockBadges();
@@ -352,7 +401,7 @@ export const useGameStore = create<GameState & GameActions>()(
         phase: state.phase,
         currentRoom: state.currentRoom,
         isCompleted: state.isCompleted,
-        unlockedBadges: state.unlockedBadges,
+        unlockedBadges: state.unlockedBadges.map(b => ({ badgeId: b.badgeId, unlockedAt: b.unlockedAt })),
         choiceHistory: state.choiceHistory,
         communicationFixed: state.communicationFixed,
         rescueProgress: state.rescueProgress,
