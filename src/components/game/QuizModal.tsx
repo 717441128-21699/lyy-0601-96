@@ -1,11 +1,13 @@
 import { motion } from 'framer-motion';
-import { Brain, CheckCircle, XCircle, Clock, Trophy, BookOpen, Lightbulb } from 'lucide-react';
-import { useState, useEffect } from 'react';
+import { Brain, CheckCircle, XCircle, Clock, Trophy, BookOpen, Lightbulb, Heart } from 'lucide-react';
+import { useState, useEffect, useRef } from 'react';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import ProgressBar from '@/components/ui/ProgressBar';
 import { cn } from '@/lib/utils';
-import type { QuizQuestion } from '@/types';
+import { useGameStore } from '@/store/useGameStore';
+import { usePlayerStore } from '@/store/usePlayerStore';
+import type { QuizQuestion, QuizRecord } from '@/types';
 
 interface QuizModalProps {
   isOpen: boolean;
@@ -18,6 +20,10 @@ export default function QuizModal({ isOpen, onClose, question, onAnswer }: QuizM
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const [showResult, setShowResult] = useState(false);
   const [timeLeft, setTimeLeft] = useState(30);
+  const startTimeRef = useRef<number>(0);
+
+  const { completeQuiz, recordQuiz, currentRoom } = useGameStore();
+  const { updateHealth } = usePlayerStore();
 
   const displayQuestion: QuizQuestion = question || {
     id: 'q1',
@@ -44,6 +50,7 @@ export default function QuizModal({ isOpen, onClose, question, onAnswer }: QuizM
       setTimeLeft(displayQuestion.timeLimit);
       setSelectedIndex(null);
       setShowResult(false);
+      startTimeRef.current = Date.now();
     }
   }, [isOpen, displayQuestion]);
 
@@ -72,6 +79,31 @@ export default function QuizModal({ isOpen, onClose, question, onAnswer }: QuizM
 
   const handleContinue = () => {
     const isCorrect = selectedIndex === displayQuestion.correctIndex;
+    const timeTaken = Math.round((Date.now() - startTimeRef.current) / 1000);
+
+    if (!isCorrect) {
+      updateHealth(-(displayQuestion.healthPenalty || 10));
+    }
+
+    const quizRecord: QuizRecord = {
+      id: `quiz_${Date.now()}`,
+      timestamp: Date.now(),
+      questionId: displayQuestion.id,
+      question: displayQuestion.question,
+      selectedIndex: selectedIndex ?? -1,
+      selectedAnswer: selectedIndex !== null ? displayQuestion.options[selectedIndex] : '未作答',
+      correctIndex: displayQuestion.correctIndex,
+      correctAnswer: displayQuestion.options[displayQuestion.correctIndex],
+      isCorrect,
+      explanation: displayQuestion.explanation,
+      knowledgePoint: displayQuestion.knowledgePoint,
+      roomId: currentRoom?.id || '',
+      timeTaken,
+    };
+
+    completeQuiz(isCorrect, displayQuestion.id, selectedIndex ?? -1, timeTaken);
+    recordQuiz(quizRecord);
+
     onAnswer(selectedIndex ?? -1, isCorrect);
     onClose();
   };
@@ -210,11 +242,19 @@ export default function QuizModal({ isOpen, onClose, question, onAnswer }: QuizM
                         {displayQuestion.explanation}
                       </p>
                     </div>
-                    <div className="mt-2 pt-2 border-t border-current/20 text-xs flex items-center gap-4">
-                      <span className={isCorrect ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}>
-                        {isCorrect ? `+${displayQuestion.scoreReward}分` : `-${displayQuestion.healthPenalty}健康`}
+                    <div className="mt-3 pt-3 border-t border-current/20 text-xs flex items-center gap-3 flex-wrap">
+                      <span className={cn(
+                        'flex items-center gap-1 font-medium',
+                        isCorrect ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'
+                      )}>
+                        {isCorrect ? (
+                          <><Trophy className="w-3 h-3" /> +{displayQuestion.scoreReward}分</>
+                        ) : (
+                          <><Heart className="w-3 h-3" /> -{displayQuestion.healthPenalty}健康</>
+                        )}
                       </span>
-                      <span className="text-gray-500 dark:text-gray-400">
+                      <span className="flex items-center gap-1 text-gray-500 dark:text-gray-400">
+                        <Brain className="w-3 h-3" />
                         知识点: {displayQuestion.knowledgePoint}
                       </span>
                     </div>

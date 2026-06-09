@@ -43,6 +43,29 @@ export interface ChoiceHistory {
   explanation?: string;
   consequence: string;
   roomId: string;
+  type: 'event' | 'quiz';
+}
+
+export interface QuizRecord {
+  id: string;
+  timestamp: number;
+  questionId: string;
+  question: string;
+  selectedIndex: number;
+  selectedAnswer: string;
+  correctIndex: number;
+  correctAnswer: string;
+  isCorrect: boolean;
+  explanation: string;
+  knowledgePoint: string;
+  roomId: string;
+  timeTaken: number;
+}
+
+export interface CollectedItemRecord {
+  roomId: string;
+  itemId: string;
+  collectedAt: number;
 }
 
 export interface Badge {

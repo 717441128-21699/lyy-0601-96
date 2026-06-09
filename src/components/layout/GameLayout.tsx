@@ -1,6 +1,5 @@
 import { motion } from 'framer-motion';
 import { useState, useEffect } from 'react';
-import Header from './Header';
 import Sidebar from './Sidebar';
 import { cn } from '@/lib/utils';
 
@@ -36,12 +35,11 @@ export default function GameLayout({ children }: GameLayoutProps) {
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-dark-950">
-      <Header onToggleSidebar={toggleSidebar} sidebarOpen={sidebarOpen} />
       <Sidebar isOpen={sidebarOpen} onClose={closeSidebar} />
 
       <main
         className={cn(
-          'pt-24 pb-6 px-4 transition-all duration-300',
+          'pt-6 pb-6 px-4 transition-all duration-300',
           !isMobile && sidebarOpen && 'lg:pl-72'
         )}
       >

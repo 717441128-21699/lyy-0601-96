@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
 import type { Teammate, InventoryItem, TeammateStatus, ScenarioType } from '@/types';
 
 interface PlayerState {
@@ -7,6 +8,8 @@ interface PlayerState {
   morale: number;
   teammates: Teammate[];
   inventory: InventoryItem[];
+  itemsUsed: number;
+  rescuedTeammateIds: string[];
 }
 
 interface PlayerActions {
@@ -14,11 +17,12 @@ interface PlayerActions {
   updateStamina: (delta: number) => void;
   updateMorale: (delta: number) => void;
   healTeammate: (teammateId: string) => void;
-  addItem: (itemId: string, quantity: number) => void;
+  addItem: (itemId: string, quantity: number, roomId?: string) => void;
   removeItem: (itemId: string, quantity: number) => void;
   useItem: (itemId: string) => void;
   updateTeammateStatus: (teammateId: string, status: TeammateStatus) => void;
   initializeTeammates: (scenario: ScenarioType) => void;
+  rescueTeammate: (teammateId: string) => void;
   resetPlayer: () => void;
 }
 
@@ -28,10 +32,14 @@ const initialState: PlayerState = {
   morale: 100,
   teammates: [],
   inventory: [],
+  itemsUsed: 0,
+  rescuedTeammateIds: [],
 };
 
-export const usePlayerStore = create<PlayerState & PlayerActions>()((set, get) => ({
-  ...initialState,
+export const usePlayerStore = create<PlayerState & PlayerActions>()(
+  persist(
+    (set, get) => ({
+      ...initialState,
 
   updateHealth: (delta) => {
     set((state) => ({
@@ -65,7 +73,7 @@ export const usePlayerStore = create<PlayerState & PlayerActions>()((set, get) =
     }));
   },
 
-  addItem: (itemId, quantity) => {
+  addItem: (itemId, quantity, roomId) => {
     set((state) => {
       const existingItem = state.inventory.find((item) => item.itemId === itemId);
       if (existingItem) {
@@ -85,6 +93,7 @@ export const usePlayerStore = create<PlayerState & PlayerActions>()((set, get) =
             quantity,
             acquiredAt: Date.now(),
             used: false,
+            roomId,
           },
         ],
       };
@@ -114,7 +123,24 @@ export const usePlayerStore = create<PlayerState & PlayerActions>()((set, get) =
           i.itemId === itemId ? { ...i, quantity: i.quantity - 1, used: true } : i
         )
         .filter((i) => i.quantity > 0),
+      itemsUsed: state.itemsUsed + 1,
     }));
+  },
+
+  rescueTeammate: (teammateId) => {
+    set((state) => {
+      if (state.rescuedTeammateIds.includes(teammateId)) {
+        return state;
+      }
+      return {
+        rescuedTeammateIds: [...state.rescuedTeammateIds, teammateId],
+        teammates: state.teammates.map((t) =>
+          t.id === teammateId
+            ? { ...t, status: 'rescued' as TeammateStatus, rescueTime: Date.now() }
+            : t
+        ),
+      };
+    });
   },
 
   updateTeammateStatus: (teammateId, status) => {
@@ -149,4 +175,18 @@ export const usePlayerStore = create<PlayerState & PlayerActions>()((set, get) =
   resetPlayer: () => {
     set(initialState);
   },
-}));
+    }),
+    {
+      name: 'player-storage',
+      partialize: (state) => ({
+        health: state.health,
+        stamina: state.stamina,
+        morale: state.morale,
+        teammates: state.teammates,
+        inventory: state.inventory,
+        itemsUsed: state.itemsUsed,
+        rescuedTeammateIds: state.rescuedTeammateIds,
+      }),
+    }
+  )
+);

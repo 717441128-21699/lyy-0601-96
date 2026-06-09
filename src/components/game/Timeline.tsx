@@ -18,6 +18,7 @@ const mockHistory: ChoiceHistory[] = [
     explanation: '火灾逃生时，时间就是生命，切勿因贪恋财物而延误逃生时机。',
     consequence: '你返回教室拿东西，但浓烟已经弥漫，你吸入了大量有毒气体。',
     roomId: 'classroom-301',
+    type: 'event',
   },
   {
     id: '2',
@@ -30,6 +31,7 @@ const mockHistory: ChoiceHistory[] = [
     explanation: '当身上衣物着火时，应立即就地打滚，利用身体隔绝空气来压灭火焰。用手拍打可能会将火种带到其他部位。',
     consequence: '你用手拍打火焰，导致手部被烧伤，火焰蔓延更快了。',
     roomId: 'hallway-north',
+    type: 'quiz',
   },
   {
     id: '3',
@@ -42,6 +44,7 @@ const mockHistory: ChoiceHistory[] = [
     explanation: '在确保自身安全的前提下再进行救助，否则可能造成更多伤亡。应先撤离到安全区域，然后告知救援人员伤者位置。',
     consequence: '你停留在原地呼救，浓烟越来越浓，你们都陷入了危险。',
     roomId: 'hallway-north',
+    type: 'event',
   },
   {
     id: '4',
@@ -54,6 +57,7 @@ const mockHistory: ChoiceHistory[] = [
     explanation: '使用灭火器时，应将喷口对准火焰根部进行喷射，这样才能有效灭火。对准火焰顶部无法扑灭火源。',
     consequence: '你对准火焰顶部喷射，不仅没有灭火，反而浪费了宝贵的灭火剂。',
     roomId: 'office',
+    type: 'quiz',
   },
   {
     id: '5',
@@ -66,6 +70,7 @@ const mockHistory: ChoiceHistory[] = [
     explanation: '火灾时绝对不能乘坐电梯，因为电梯可能因断电而停运，同时电梯井容易形成烟囱效应，使人窒息。',
     consequence: '你进入电梯后不久，电梯突然停运，你被困在了电梯里。',
     roomId: 'staircase',
+    type: 'event',
   },
 ];
 

@@ -1,44 +1,29 @@
 import { motion, AnimatePresence } from 'framer-motion';
-import { Heart, Zap, Brain, Users, AlertTriangle } from 'lucide-react';
+import { Heart, Zap, Brain, Users, AlertTriangle, UserCheck, ChevronRight, Target } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import Card, { CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import StatCircle from '@/components/ui/StatCircle';
 import Badge from '@/components/ui/Badge';
+import ProgressBar from '@/components/ui/ProgressBar';
 import { usePlayerStore } from '@/store/usePlayerStore';
+import { useGameStore } from '@/store/useGameStore';
+import { cn } from '@/lib/utils';
 import type { Teammate, TeammateStatus } from '@/types';
 
-const mockTeammates: Teammate[] = [
-  {
-    id: 't1',
-    name: '李明',
-    avatar: '👨‍🎓',
-    health: 85,
-    maxHealth: 100,
-    status: 'normal',
-    position: '教室前门',
-  },
-  {
-    id: 't2',
-    name: '王芳',
-    avatar: '👩‍🎓',
-    health: 60,
-    maxHealth: 100,
-    status: 'injured',
-    injury: '腿部擦伤',
-    injuryDescription: '在疏散时被掉落的物体划伤',
-    position: '走廊拐角',
-  },
-  {
-    id: 't3',
-    name: '张伟',
-    avatar: '👨‍🏫',
-    health: 30,
-    maxHealth: 100,
-    status: 'unconscious',
-    injury: '头部受伤',
-    injuryDescription: '被坠落的广告牌击中，已失去意识',
-    position: '操场边缘',
-  },
-];
+const roomNameMap: Record<string, string> = {
+  classroom: '教室',
+  hallway: '走廊',
+  staircase: '楼梯间',
+  playground: '操场',
+  toilet: '卫生间',
+  storage: '储藏室',
+  office: '办公室',
+  laboratory: '实验室',
+  gymnasium: '体育馆',
+  dormitory: '宿舍',
+  canteen: '食堂',
+  rooftop: '天台',
+};
 
 const statusColorMap: Record<TeammateStatus, { variant: 'success' | 'warning' | 'danger' | 'info'; label: string }> = {
   normal: { variant: 'success', label: '正常' },
@@ -48,9 +33,16 @@ const statusColorMap: Record<TeammateStatus, { variant: 'success' | 'warning' | 
 };
 
 export default function StatusPanel() {
-  const { health, stamina, morale, teammates } = usePlayerStore();
+  const navigate = useNavigate();
+  const { health, stamina, morale, teammates, rescuedTeammateIds, rescueTeammate } = usePlayerStore();
+  const { rescuedTeammates: gameRescuedCount } = useGameStore();
 
-  const displayTeammates = teammates.length > 0 ? teammates : mockTeammates;
+  const rescueStats = {
+    total: teammates.length,
+    rescued: rescuedTeammateIds.length,
+    needRescue: teammates.filter(t => t.status === 'injured' || t.status === 'unconscious').length,
+    progress: teammates.length > 0 ? Math.round((rescuedTeammateIds.length / teammates.length) * 100) : 0,
+  };
 
   const statIcons = {
     health: <Heart className="w-5 h-5 text-danger-500" />,
@@ -103,16 +95,46 @@ export default function StatusPanel() {
         </motion.div>
 
         <div className="border-t border-gray-100 dark:border-dark-700 pt-4">
-          <div className="flex items-center gap-2 mb-4">
-            <Users className="w-5 h-5 text-primary-500" />
-            <h4 className="font-semibold text-gray-900 dark:text-white">队友状态</h4>
-            <Badge variant="info" size="sm">{displayTeammates.length}人</Badge>
+          <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center gap-2">
+              <Users className="w-5 h-5 text-primary-500" />
+              <h4 className="font-semibold text-gray-900 dark:text-white">队友状态</h4>
+              <Badge variant="info" size="sm">{teammates.length}人</Badge>
+            </div>
+            <div className="flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400">
+              <UserCheck className="w-3 h-3 text-green-500" />
+              <span>{rescueStats.rescued}/{rescueStats.total} 已救援</span>
+            </div>
           </div>
+
+          {teammates.length > 0 && (
+            <div className="mb-4">
+              <div className="flex items-center justify-between text-xs text-gray-500 dark:text-gray-400 mb-1">
+                <span className="flex items-center gap-1">
+                  <Target className="w-3 h-3" />
+                  救援进度
+                </span>
+                <span>{rescueStats.progress}%</span>
+              </div>
+              <ProgressBar
+                value={rescueStats.rescued}
+                max={rescueStats.total}
+                color={rescueStats.progress === 100 ? 'success' : 'primary'}
+                size="sm"
+              />
+              <div className="flex items-center justify-between text-xs mt-1 text-gray-400">
+                <span className="text-yellow-500">待救援: {rescueStats.needRescue}</span>
+                <span className="text-green-500">已救援: {rescueStats.rescued}</span>
+              </div>
+            </div>
+          )}
 
           <AnimatePresence>
             <div className="space-y-3">
-              {displayTeammates.map((teammate, index) => {
+              {teammates.map((teammate, index) => {
                 const statusConfig = statusColorMap[teammate.status];
+                const isRescued = rescuedTeammateIds.includes(teammate.id) || teammate.status === 'rescued';
+                
                 return (
                   <motion.div
                     key={teammate.id}
@@ -120,13 +142,24 @@ export default function StatusPanel() {
                     animate={{ x: 0, opacity: 1 }}
                     exit={{ x: 20, opacity: 0 }}
                     transition={{ delay: index * 0.1 }}
-                    className="flex items-center gap-3 p-3 rounded-xl bg-gray-50 dark:bg-dark-700/50 hover:bg-gray-100 dark:hover:bg-dark-700 transition-colors"
+                    onClick={() => navigate(`/game/teammate/${teammate.id}`)}
+                    className={cn(
+                      "flex items-center gap-3 p-3 rounded-xl transition-all duration-200 cursor-pointer group",
+                      isRescued
+                        ? "bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800"
+                        : "bg-gray-50 dark:bg-dark-700/50 hover:bg-gray-100 dark:hover:bg-dark-700 border border-transparent hover:border-primary-200 dark:hover:border-primary-800"
+                    )}
                   >
                     <motion.div
                       whileHover={{ scale: 1.1 }}
-                      className="text-3xl"
+                      className={cn("text-3xl relative", isRescued && "grayscale opacity-70")}
                     >
                       {teammate.avatar}
+                      {isRescued && (
+                        <div className="absolute -top-1 -right-1 w-4 h-4 bg-green-500 rounded-full flex items-center justify-center">
+                          <UserCheck className="w-3 h-3 text-white" />
+                        </div>
+                      )}
                     </motion.div>
 
                     <div className="flex-1 min-w-0">
@@ -162,10 +195,10 @@ export default function StatusPanel() {
                       <div className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
                         <span>{teammate.health}/{teammate.maxHealth}</span>
                         <span>·</span>
-                        <span className="truncate">{teammate.position}</span>
+                        <span className="truncate">{roomNameMap[teammate.position] || teammate.position}</span>
                       </div>
 
-                      {teammate.injury && (
+                      {teammate.injury && !isRescued && (
                         <motion.div
                           initial={{ height: 0, opacity: 0 }}
                           animate={{ height: 'auto', opacity: 1 }}
@@ -176,7 +209,21 @@ export default function StatusPanel() {
                           <span>{teammate.injuryDescription || teammate.injury}</span>
                         </motion.div>
                       )}
+
+                      {isRescued && (
+                        <div className="flex items-center gap-1 mt-2 text-xs text-green-600 dark:text-green-400">
+                          <UserCheck className="w-3 h-3" />
+                          <span>已成功救援</span>
+                          {teammate.rescueTime && (
+                            <span className="text-gray-400 ml-1">
+                              ({new Date(teammate.rescueTime).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })})
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
+
+                    <ChevronRight className="w-4 h-4 text-gray-400 group-hover:text-primary-500 transition-colors" />
                   </motion.div>
                 );
               })}

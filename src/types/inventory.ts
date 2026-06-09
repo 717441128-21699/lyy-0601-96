@@ -30,4 +30,5 @@ export interface InventoryItem {
   quantity: number;
   acquiredAt: number;
   used: boolean;
+  roomId?: string;
 }

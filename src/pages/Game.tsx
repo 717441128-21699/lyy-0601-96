@@ -212,6 +212,7 @@ export default function Game() {
       isCorrect: option.isCorrect || false,
       consequence: option.consequence,
       roomId: '',
+      type: 'event',
     });
 
     setShowEventModal(false);
@@ -220,10 +221,14 @@ export default function Game() {
   }, [currentEvent, updateHealth, updateStamina, updateMorale, addScore, recordChoice, setCurrentEvent, setPhase]);
 
   const handleQuizAnswer = useCallback((selectedIndex: number, isCorrect: boolean) => {
-    completeQuiz(isCorrect, currentQuiz?.id || '');
     setShowQuizModal(false);
     setCurrentQuiz(null);
-  }, [currentQuiz, completeQuiz, setCurrentQuiz]);
+    setPhase('exploration');
+  }, [setCurrentQuiz, setPhase]);
+
+  const handleItemCollected = useCallback((itemId: string, itemName: string) => {
+    console.log(`收集到物资: ${itemName} (${itemId})`);
+  }, []);
 
   const handleGameEnd = useCallback(() => {
     const finalScore = calculateScore({
@@ -345,7 +350,7 @@ export default function Game() {
   return (
     <GameLayout>
       <div className="space-y-6">
-        <MapView onRoomClick={handleRoomClick} />
+        <MapView onRoomClick={handleRoomClick} onItemCollected={handleItemCollected} />
 
         <Card>
           <CardHeader>

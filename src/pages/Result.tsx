@@ -17,6 +17,12 @@ import {
   BookOpen,
   TrendingUp,
   Award,
+  Package,
+  MapPin,
+  Lightbulb,
+  Target,
+  UserCheck,
+  HandHeart,
 } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -32,13 +38,14 @@ import {
 import Button from '@/components/ui/Button';
 import Card, { CardHeader, CardContent, CardTitle, CardDescription } from '@/components/ui/Card';
 import ProgressBar from '@/components/ui/ProgressBar';
+import Badge from '@/components/ui/Badge';
 import { useGameStore } from '@/store/useGameStore';
 import { usePlayerStore } from '@/store/usePlayerStore';
 import { useDataStore } from '@/store/useDataStore';
 import { cn } from '@/lib/utils';
 import { calculateScore, calculateGrade, getGradeColor, getGradeDescription, formatScore } from '@/utils/scoring';
 import { generateSuggestions } from '@/utils/suggestions';
-import type { RatingGrade, ChoiceHistory, ClassRanking, Badge } from '@/types';
+import type { RatingGrade, ChoiceHistory, ClassRanking, Badge as BadgeType, QuizRecord, CollectedItemRecord, Teammate } from '@/types';
 
 const containerVariants = {
   hidden: { opacity: 0 },
@@ -62,6 +69,21 @@ const itemVariants = {
   },
 };
 
+const roomNameMap: Record<string, string> = {
+  classroom: '教室',
+  hallway: '走廊',
+  staircase: '楼梯间',
+  playground: '操场',
+  toilet: '卫生间',
+  storage: '储藏室',
+  office: '办公室',
+  laboratory: '实验室',
+  gymnasium: '体育馆',
+  dormitory: '宿舍',
+  canteen: '食堂',
+  rooftop: '天台',
+};
+
 export default function Result() {
   const navigate = useNavigate();
   const {
@@ -79,17 +101,22 @@ export default function Result() {
     isCompleted,
     rating,
     resetGame,
+    quizRecords,
+    collectedItems,
+    totalItemsCollected,
+    checkAndUnlockBadges,
   } = useGameStore();
 
-  const { resetPlayer } = usePlayerStore();
-  const { badges, classRankings, loadAllData, questions } = useDataStore();
+  const { resetPlayer, teammates, itemsUsed, rescuedTeammateIds } = usePlayerStore();
+  const { badges, classRankings, loadAllData, questions, getItemById, getItemsByRoom } = useDataStore();
 
   useEffect(() => {
     loadAllData();
+    checkAndUnlockBadges();
     if (!isCompleted) {
       navigate('/');
     }
-  }, [loadAllData, isCompleted, navigate]);
+  }, [loadAllData, isCompleted, navigate, checkAndUnlockBadges]);
 
   const scoreBreakdown = useMemo(() => {
     return calculateScore({
@@ -184,11 +211,62 @@ export default function Result() {
   };
 
   const badgesWithStatus = useMemo(() => {
-    return badges.map((badge: Badge) => ({
+    return badges.map((badge: BadgeType) => ({
       ...badge,
       unlocked: unlockedBadges.includes(badge.id),
     }));
   }, [badges, unlockedBadges]);
+
+  const itemCollectionStats = useMemo(() => {
+    const stats: Record<string, { collected: number; total: number; items: Array<{ itemId: string; name: string; emoji: string; collected: boolean; collectedAt?: number }> }> = {};
+
+    collectedItems.forEach((collected: CollectedItemRecord) => {
+      const roomId = collected.roomId;
+      if (!stats[roomId]) {
+        const roomItems = getItemsByRoom(roomId);
+        stats[roomId] = {
+          collected: 0,
+          total: roomItems.length,
+          items: roomItems.map(item => ({
+            itemId: item.id,
+            name: item.name,
+            emoji: item.emoji,
+            collected: false,
+          })),
+        };
+      }
+      const itemIndex = stats[roomId].items.findIndex(i => i.itemId === collected.itemId);
+      if (itemIndex !== -1) {
+        stats[roomId].items[itemIndex].collected = true;
+        stats[roomId].items[itemIndex].collectedAt = collected.collectedAt;
+      }
+      stats[roomId].collected++;
+    });
+
+    return stats;
+  }, [collectedItems, getItemsByRoom]);
+
+  const rescueStats = useMemo(() => {
+    const rescued = teammates.filter((t: Teammate) => 
+      rescuedTeammateIds.includes(t.id) || t.status === 'rescued'
+    );
+    const injured = teammates.filter((t: Teammate) => 
+      t.status === 'injured' || t.status === 'unconscious'
+    );
+    
+    return {
+      totalTeammates: teammates.length,
+      rescuedCount: rescued.length,
+      injuredCount: injured.length,
+      itemsUsed,
+      rescuedTeammates: rescued,
+    };
+  }, [teammates, rescuedTeammateIds, itemsUsed]);
+
+  const formatTime = (timestamp: number) => {
+    const date = new Date(timestamp);
+    return date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  };
 
   if (!isCompleted) {
     return null;
@@ -409,7 +487,7 @@ export default function Result() {
             </CardHeader>
             <CardContent>
               <div className="grid grid-cols-4 gap-3">
-                {badgesWithStatus.map((badge: Badge & { unlocked: boolean }, index: number) => (
+                {badgesWithStatus.map((badge: BadgeType & { unlocked: boolean }, index: number) => (
                   <motion.div
                     key={badge.id}
                     initial={{ scale: 0, opacity: 0 }}
@@ -441,6 +519,239 @@ export default function Result() {
                     </div>
                   </motion.div>
                 ))}
+              </div>
+            </CardContent>
+          </Card>
+        </motion.div>
+
+        <motion.div variants={itemVariants} className="grid md:grid-cols-2 gap-6">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <HandHeart className="w-5 h-5 text-pink-500" />
+                救援统计
+              </CardTitle>
+              <CardDescription>队友救援和物资使用情况</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-2 gap-4 mb-6">
+                <div className="p-4 bg-green-50 dark:bg-green-900/20 rounded-xl text-center">
+                  <UserCheck className="w-8 h-8 text-green-500 mx-auto mb-2" />
+                  <div className="text-3xl font-bold text-green-600 dark:text-green-400">{rescueStats.rescuedCount}</div>
+                  <div className="text-sm text-green-600 dark:text-green-400">已救援队友</div>
+                </div>
+                <div className="p-4 bg-blue-50 dark:bg-blue-900/20 rounded-xl text-center">
+                  <Package className="w-8 h-8 text-blue-500 mx-auto mb-2" />
+                  <div className="text-3xl font-bold text-blue-600 dark:text-blue-400">{rescueStats.itemsUsed}</div>
+                  <div className="text-sm text-blue-600 dark:text-blue-400">使用物资数</div>
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <h4 className="font-semibold text-gray-900 dark:text-white flex items-center gap-2">
+                  <Users className="w-4 h-4" />
+                  队友状态
+                </h4>
+                {rescueStats.rescuedTeammates.length > 0 ? (
+                  rescueStats.rescuedTeammates.map((teammate: Teammate, index: number) => (
+                    <motion.div
+                      key={teammate.id}
+                      initial={{ opacity: 0, x: -10 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      transition={{ delay: index * 0.1 }}
+                      className="flex items-center gap-3 p-3 bg-green-50 dark:bg-green-900/20 rounded-lg border border-green-200 dark:border-green-800"
+                    >
+                      <span className="text-2xl">{teammate.avatar}</span>
+                      <div className="flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className="font-medium text-gray-900 dark:text-white">{teammate.name}</span>
+                          <Badge variant="success" size="sm">已救援</Badge>
+                        </div>
+                        <div className="text-xs text-gray-500 dark:text-gray-400">
+                          {teammate.rescueTime ? `救援时间: ${formatTime(teammate.rescueTime)}` : '成功救援'}
+                        </div>
+                      </div>
+                      <CheckCircle2 className="w-5 h-5 text-green-500" />
+                    </motion.div>
+                  ))
+                ) : (
+                  <div className="text-center py-4 text-gray-500 dark:text-gray-400">
+                    <AlertCircle className="w-8 h-8 mx-auto mb-2 opacity-50" />
+                    <p>暂无救援记录</p>
+                  </div>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Package className="w-5 h-5 text-purple-500" />
+                物资收集统计
+              </CardTitle>
+              <CardDescription>共收集 {totalItemsCollected} 件物资</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-4 max-h-80 overflow-y-auto">
+                {Object.entries(itemCollectionStats).length > 0 ? (
+                  Object.entries(itemCollectionStats).map(([roomId, stats], roomIndex) => (
+                    <motion.div
+                      key={roomId}
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: roomIndex * 0.1 }}
+                      className="p-4 bg-gray-50 dark:bg-dark-800 rounded-xl border border-gray-200 dark:border-dark-700"
+                    >
+                      <div className="flex items-center justify-between mb-3">
+                        <div className="flex items-center gap-2">
+                          <MapPin className="w-4 h-4 text-primary-500" />
+                          <span className="font-semibold text-gray-900 dark:text-white">
+                            {roomNameMap[roomId] || roomId}
+                          </span>
+                        </div>
+                        <Badge variant={stats.collected === stats.total ? 'success' : 'info'} size="sm">
+                          {stats.collected}/{stats.total}
+                        </Badge>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2">
+                        {stats.items.map((item, itemIndex) => (
+                          <motion.div
+                            key={item.itemId}
+                            initial={{ scale: 0 }}
+                            animate={{ scale: 1 }}
+                            transition={{ delay: roomIndex * 0.1 + itemIndex * 0.05 }}
+                            className={cn(
+                              'flex flex-col items-center p-2 rounded-lg text-center transition-all',
+                              item.collected
+                                ? 'bg-primary-50 dark:bg-primary-900/20 border border-primary-200 dark:border-primary-800'
+                                : 'bg-gray-100 dark:bg-dark-700 opacity-50'
+                            )}
+                          >
+                            <span className={cn('text-2xl', !item.collected && 'grayscale')}>
+                              {item.emoji}
+                            </span>
+                            <span className="text-xs text-gray-600 dark:text-gray-400 mt-1 truncate w-full">
+                              {item.name}
+                            </span>
+                            {item.collected && item.collectedAt && (
+                              <span className="text-xs text-primary-500 mt-0.5">
+                                {formatTime(item.collectedAt)}
+                              </span>
+                            )}
+                            {!item.collected && (
+                              <XCircle className="w-3 h-3 text-gray-400 mt-1" />
+                            )}
+                          </motion.div>
+                        ))}
+                      </div>
+                    </motion.div>
+                  ))
+                ) : (
+                  <div className="text-center py-8 text-gray-500 dark:text-gray-400">
+                    <Package className="w-10 h-10 mx-auto mb-2 opacity-50" />
+                    <p>暂无物资收集记录</p>
+                  </div>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+        </motion.div>
+
+        <motion.div variants={itemVariants}>
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Target className="w-5 h-5 text-orange-500" />
+                答题记录
+              </CardTitle>
+              <CardDescription>共完成 {quizRecords.length} 道题目，正确率 {quizRecords.length > 0 ? Math.round((correctChoices / Math.max(1, quizRecords.length)) * 100) : 0}%</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-4 max-h-96 overflow-y-auto">
+                {quizRecords.length > 0 ? (
+                  quizRecords.map((record: QuizRecord, index: number) => (
+                    <motion.div
+                      key={record.id}
+                      initial={{ opacity: 0, x: -20 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      transition={{ delay: index * 0.05 }}
+                      className={cn(
+                        'p-4 rounded-xl border-2 transition-all',
+                        record.isCorrect
+                          ? 'bg-green-50 dark:bg-green-900/10 border-green-200 dark:border-green-800'
+                          : 'bg-red-50 dark:bg-red-900/10 border-red-200 dark:border-red-800'
+                      )}
+                    >
+                      <div className="flex items-start gap-3">
+                        <div className={cn(
+                          'flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center',
+                          record.isCorrect
+                            ? 'bg-green-100 dark:bg-green-900/30'
+                            : 'bg-red-100 dark:bg-red-900/30'
+                        )}>
+                          {record.isCorrect ? (
+                            <CheckCircle2 className="w-5 h-5 text-green-600 dark:text-green-400" />
+                          ) : (
+                            <XCircle className="w-5 h-5 text-red-600 dark:text-red-400" />
+                          )}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2 mb-2 flex-wrap">
+                            <span className="text-xs font-medium text-gray-500 dark:text-gray-400">
+                              第 {index + 1} 题
+                            </span>
+                            <span className="text-xs px-2 py-0.5 bg-gray-100 dark:bg-dark-700 text-gray-600 dark:text-gray-400 rounded">
+                              {roomNameMap[record.roomId] || record.roomId}
+                            </span>
+                            <span className="text-xs px-2 py-0.5 bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400 rounded">
+                              {record.timeTaken}秒
+                            </span>
+                          </div>
+                          <p className="font-semibold text-gray-900 dark:text-white mb-3">
+                            {record.question}
+                          </p>
+                          <div className="space-y-2 text-sm">
+                            <div className="flex items-start gap-2">
+                              <span className="text-gray-500 dark:text-gray-400 flex-shrink-0">你的选择：</span>
+                              <span className={cn(
+                                'font-medium',
+                                record.isCorrect
+                                  ? 'text-green-600 dark:text-green-400'
+                                  : 'text-red-600 dark:text-red-400'
+                              )}>
+                                {record.selectedAnswer}
+                              </span>
+                            </div>
+                            {!record.isCorrect && (
+                              <div className="flex items-start gap-2">
+                                <span className="text-gray-500 dark:text-gray-400 flex-shrink-0">正确答案：</span>
+                                <span className="font-medium text-green-600 dark:text-green-400">
+                                  {record.correctAnswer}
+                                </span>
+                              </div>
+                            )}
+                            <div className="flex items-start gap-2">
+                              <Lightbulb className="w-4 h-4 text-yellow-500 flex-shrink-0 mt-0.5" />
+                              <span className="text-gray-600 dark:text-gray-300">{record.explanation}</span>
+                            </div>
+                            <div className="flex items-center gap-2 pt-2 border-t border-current/10">
+                              <Brain className="w-4 h-4 text-purple-500" />
+                              <span className="text-xs text-purple-600 dark:text-purple-400">
+                                知识点：{record.knowledgePoint}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </motion.div>
+                  ))
+                ) : (
+                  <div className="text-center py-8 text-gray-500 dark:text-gray-400">
+                    <Brain className="w-10 h-10 mx-auto mb-2 opacity-50" />
+                    <p>暂无答题记录</p>
+                  </div>
+                )}
               </div>
             </CardContent>
           </Card>

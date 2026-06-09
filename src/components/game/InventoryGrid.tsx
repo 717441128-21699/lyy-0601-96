@@ -1,21 +1,34 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Package, X, Check, AlertTriangle, Sparkles } from 'lucide-react';
+import { Package, X, Check, AlertTriangle, Sparkles, MapPin, Clock, Play } from 'lucide-react';
 import Card, { CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import Badge from '@/components/ui/Badge';
 import { usePlayerStore } from '@/store/usePlayerStore';
 import { useDataStore } from '@/store/useDataStore';
+import { cn } from '@/lib/utils';
 import type { Item, InventoryItem, ItemEffect } from '@/types';
 
-const mockInventory: InventoryItem[] = [
-  { itemId: 'water', quantity: 3, acquiredAt: Date.now() - 300000, used: false },
-  { itemId: 'medicine', quantity: 2, acquiredAt: Date.now() - 200000, used: false },
-  { itemId: 'flashlight', quantity: 1, acquiredAt: Date.now() - 150000, used: false },
-  { itemId: 'food', quantity: 2, acquiredAt: Date.now() - 100000, used: false },
-  { itemId: 'bandage', quantity: 3, acquiredAt: Date.now() - 50000, used: false },
-];
+const roomNameMap: Record<string, string> = {
+  classroom: '教室',
+  hallway: '走廊',
+  staircase: '楼梯间',
+  playground: '操场',
+  toilet: '卫生间',
+  storage: '储藏室',
+  office: '办公室',
+  laboratory: '实验室',
+  gymnasium: '体育馆',
+  dormitory: '宿舍',
+  canteen: '食堂',
+  rooftop: '天台',
+};
+
+const formatTime = (timestamp: number) => {
+  const date = new Date(timestamp);
+  return date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+};
 
 const rarityColors: Record<string, { bg: string; border: string; text: string; glow: string }> = {
   common: {
@@ -50,12 +63,13 @@ const effectLabels: Record<string, { label: string; color: string }> = {
 interface ItemDetailModalProps {
   item: Item | null;
   quantity: number;
+  inventoryItem?: InventoryItem;
   isOpen: boolean;
   onClose: () => void;
   onUse: () => void;
 }
 
-function ItemDetailModal({ item, quantity, isOpen, onClose, onUse }: ItemDetailModalProps) {
+function ItemDetailModal({ item, quantity, inventoryItem, isOpen, onClose, onUse }: ItemDetailModalProps) {
   if (!item) return null;
 
   const rarityConfig = rarityColors[item.rarity] || rarityColors.common;
@@ -85,6 +99,21 @@ function ItemDetailModal({ item, quantity, isOpen, onClose, onUse }: ItemDetailM
             <p className="text-gray-500 dark:text-gray-400">数量: {quantity}</p>
           </div>
         </div>
+
+        {inventoryItem && (
+          <div className="flex items-center gap-4 p-3 bg-gray-50 dark:bg-dark-800 rounded-xl">
+            {inventoryItem.roomId && (
+              <div className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400">
+                <MapPin className="w-4 h-4 text-primary-500" />
+                <span>获取地点: {roomNameMap[inventoryItem.roomId] || inventoryItem.roomId}</span>
+              </div>
+            )}
+            <div className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400">
+              <Clock className="w-4 h-4 text-primary-500" />
+              <span>获取时间: {formatTime(inventoryItem.acquiredAt)}</span>
+            </div>
+          </div>
+        )}
 
         <p className="text-gray-700 dark:text-gray-300 leading-relaxed">
           {item.description}
@@ -145,7 +174,7 @@ function ItemDetailModal({ item, quantity, isOpen, onClose, onUse }: ItemDetailM
             onClick={onUse}
             disabled={!item.usable || quantity <= 0}
           >
-            <Check className="w-4 h-4 mr-2" />
+            <Play className="w-4 h-4 mr-2" />
             使用物品
           </Button>
         </div>
@@ -155,45 +184,52 @@ function ItemDetailModal({ item, quantity, isOpen, onClose, onUse }: ItemDetailM
 }
 
 export default function InventoryGrid() {
-  const { inventory, useItem: handleUseItemFromStore } = usePlayerStore();
+  const { inventory, useItem: handleUseItemFromStore, updateHealth, updateStamina, updateMorale } = usePlayerStore();
   const { getItemById } = useDataStore();
   const [selectedItem, setSelectedItem] = useState<Item | null>(null);
   const [selectedQuantity, setSelectedQuantity] = useState(0);
+  const [selectedInventoryItem, setSelectedInventoryItem] = useState<InventoryItem | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
-  const displayInventory = inventory.length > 0 ? inventory : mockInventory;
-
   const gridItems = useMemo(() => {
-    const slots: Array<{ item: Item; quantity: number } | null> = Array(9).fill(null);
-    displayInventory.forEach((invItem, index) => {
+    const slots: Array<{ item: Item; quantity: number; inventoryItem: InventoryItem } | null> = Array(9).fill(null);
+    inventory.forEach((invItem, index) => {
       if (index < 9) {
         const itemData = getItemById(invItem.itemId);
         if (itemData) {
-          slots[index] = { item: itemData, quantity: invItem.quantity };
+          slots[index] = { item: itemData, quantity: invItem.quantity, inventoryItem: invItem };
         }
       }
     });
     return slots;
-  }, [displayInventory, getItemById]);
+  }, [inventory, getItemById]);
 
-  const handleItemClick = (slot: { item: Item; quantity: number } | null) => {
+  const handleItemClick = (slot: { item: Item; quantity: number; inventoryItem: InventoryItem } | null) => {
     if (slot) {
       setSelectedItem(slot.item);
       setSelectedQuantity(slot.quantity);
+      setSelectedInventoryItem(slot.inventoryItem);
       setIsModalOpen(true);
     }
   };
 
-  const handleUseItem = () => {
+  const handleUseItem = useCallback(() => {
     if (selectedItem) {
+      selectedItem.effects.forEach(effect => {
+        if (effect.type === 'health') updateHealth(effect.value);
+        if (effect.type === 'stamina') updateStamina(effect.value);
+        if (effect.type === 'morale') updateMorale(effect.value);
+      });
+
       handleUseItemFromStore(selectedItem.id);
       setSelectedQuantity((prev) => prev - 1);
       if (selectedQuantity <= 1) {
         setIsModalOpen(false);
         setSelectedItem(null);
+        setSelectedInventoryItem(null);
       }
     }
-  };
+  }, [selectedItem, selectedQuantity, handleUseItemFromStore, updateHealth, updateStamina, updateMorale]);
 
   return (
     <>
@@ -248,9 +284,18 @@ export default function InventoryGrid() {
                           x{slot.quantity}
                         </Badge>
                       </div>
+                      {slot.inventoryItem.roomId && (
+                        <div className="absolute bottom-1 left-1/2 -translate-x-1/2 flex items-center gap-0.5 text-[10px] text-gray-400 dark:text-gray-500">
+                          <MapPin className="w-3 h-3" />
+                          <span>{roomNameMap[slot.inventoryItem.roomId] || slot.inventoryItem.roomId}</span>
+                        </div>
+                      )}
                     </>
                   ) : (
-                    <span className="text-gray-300 dark:text-gray-600 text-sm">空</span>
+                    <div className="flex flex-col items-center justify-center text-gray-300 dark:text-gray-600">
+                      <Package className="w-6 h-6 mb-1 opacity-30" />
+                      <span className="text-xs">空位</span>
+                    </div>
                   )}
                 </motion.div>
               );
@@ -258,7 +303,7 @@ export default function InventoryGrid() {
           </motion.div>
 
           <div className="mt-4 flex items-center justify-between text-sm text-gray-500 dark:text-gray-400">
-            <span>背包容量: {displayInventory.length}/9</span>
+            <span>背包容量: {inventory.length}/9</span>
             <Badge variant="info" size="sm">
               点击物品查看详情
             </Badge>
@@ -271,6 +316,7 @@ export default function InventoryGrid() {
           <ItemDetailModal
             item={selectedItem}
             quantity={selectedQuantity}
+            inventoryItem={selectedInventoryItem || undefined}
             isOpen={isModalOpen}
             onClose={() => setIsModalOpen(false)}
             onUse={handleUseItem}

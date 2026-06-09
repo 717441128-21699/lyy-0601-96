@@ -1,10 +1,11 @@
 import { motion, AnimatePresence } from 'framer-motion';
-import { MapPin, AlertTriangle, CheckCircle, Lock, ChevronRight } from 'lucide-react';
+import { MapPin, AlertTriangle, CheckCircle, Lock, ChevronRight, Package, Sparkles } from 'lucide-react';
 import { useGameStore } from '@/store/useGameStore';
+import { usePlayerStore } from '@/store/usePlayerStore';
 import { useDataStore } from '@/store/useDataStore';
 import { cn } from '@/lib/utils';
 import type { MapRoom, ScenarioType, RoomType } from '@/types';
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect, useCallback } from 'react';
 
 import fireScenario from '@/data/scenarios/fire.json';
 import earthquakeScenario from '@/data/scenarios/earthquake.json';
@@ -12,7 +13,23 @@ import rainstormScenario from '@/data/scenarios/rainstorm.json';
 
 interface MapViewProps {
   onRoomClick?: (roomId: string) => void;
+  onItemCollected?: (itemId: string, itemName: string) => void;
 }
+
+const roomNameMap: Record<string, string> = {
+  classroom: '教室',
+  hallway: '走廊',
+  staircase: '楼梯间',
+  playground: '操场',
+  toilet: '卫生间',
+  storage: '储藏室',
+  office: '办公室',
+  laboratory: '实验室',
+  gymnasium: '体育馆',
+  dormitory: '宿舍',
+  canteen: '食堂',
+  rooftop: '天台',
+};
 
 interface RoomPosition {
   x: number;
@@ -55,10 +72,12 @@ const roomTypeColors: Record<string, { bg: string; border: string; icon: string 
   resource: { bg: 'bg-purple-100 dark:bg-purple-900/30', border: 'border-purple-400', icon: '📦' },
 };
 
-export default function MapView({ onRoomClick }: MapViewProps) {
-  const { scenario, currentRoom } = useGameStore();
-  const { scenarios } = useDataStore();
+export default function MapView({ onRoomClick, onItemCollected }: MapViewProps) {
+  const { scenario, currentRoom, collectItem, hasCollectedItem, collectedItems } = useGameStore();
+  const { addItem } = usePlayerStore();
+  const { scenarios, getItemById, getItemsByRoom } = useDataStore();
   const [hoveredRoom, setHoveredRoom] = useState<string | null>(null);
+  const [collectedNotification, setCollectedNotification] = useState<{ itemName: string; emoji: string } | null>(null);
 
   const currentScenario = scenarios.find(s => s.type === scenario);
   const scenarioData = useMemo(() => {
@@ -111,6 +130,38 @@ export default function MapView({ onRoomClick }: MapViewProps) {
     });
     return conns;
   }, [rooms]);
+
+  const getRoomItemStats = useCallback((roomId: string) => {
+    const roomItems = getItemsByRoom(roomId);
+    const collected = roomItems.filter(item => hasCollectedItem(roomId, item.id)).length;
+    return {
+      total: roomItems.length,
+      remaining: roomItems.length - collected,
+      items: roomItems.map(item => ({
+        ...item,
+        collected: hasCollectedItem(roomId, item.id),
+      })),
+    };
+  }, [getItemsByRoom, hasCollectedItem]);
+
+  const autoCollectItems = useCallback((roomId: string) => {
+    const roomItems = getItemsByRoom(roomId);
+    roomItems.forEach(item => {
+      if (!hasCollectedItem(roomId, item.id)) {
+        collectItem(roomId, item.id);
+        addItem(item.id, 1, roomId);
+        setCollectedNotification({ itemName: item.name, emoji: item.emoji });
+        onItemCollected?.(item.id, item.name);
+        setTimeout(() => setCollectedNotification(null), 2000);
+      }
+    });
+  }, [getItemsByRoom, hasCollectedItem, collectItem, addItem, onItemCollected]);
+
+  useEffect(() => {
+    if (currentRoom?.id) {
+      autoCollectItems(currentRoom.id);
+    }
+  }, [currentRoom?.id, autoCollectItems]);
 
   const handleRoomClick = (room: MapRoom) => {
     if (onRoomClick) {
@@ -176,6 +227,8 @@ export default function MapView({ onRoomClick }: MapViewProps) {
           const typeConfig = roomTypeColors[room.type] || roomTypeColors.passage;
           const isAccessible = room.neighbors.includes(currentRoom?.id || '') || room.id === currentRoom?.id;
           const isHovered = hoveredRoom === room.id;
+          const itemStats = getRoomItemStats(room.id);
+          const hasItems = itemStats.total > 0;
 
           return (
             <motion.div
@@ -206,6 +259,13 @@ export default function MapView({ onRoomClick }: MapViewProps) {
                   {room.name}
                 </span>
 
+                {hasItems && (
+                  <div className="absolute -top-2 -left-2 flex items-center gap-0.5 bg-purple-500 text-white text-xs font-bold px-2 py-0.5 rounded-full shadow-md">
+                    <Package className="w-3 h-3" />
+                    <span>{itemStats.remaining}/{itemStats.total}</span>
+                  </div>
+                )}
+
                 {room.isCurrent && (
                   <motion.div
                     animate={{ scale: [1, 1.2, 1] }}
@@ -231,17 +291,47 @@ export default function MapView({ onRoomClick }: MapViewProps) {
               </div>
 
               <AnimatePresence>
-                {isHovered && room.dangerDescription && (
+                {isHovered && (
                   <motion.div
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: 10 }}
-                    className="absolute top-full left-1/2 transform -translate-x-1/2 mt-2 w-48 p-3 bg-gray-900 text-white text-xs rounded-lg shadow-xl z-20"
+                    className="absolute top-full left-1/2 transform -translate-x-1/2 mt-2 w-56 p-3 bg-gray-900 text-white text-xs rounded-lg shadow-xl z-20"
                   >
-                    <div className="flex items-start gap-2">
-                      <AlertTriangle className="w-4 h-4 text-yellow-400 flex-shrink-0 mt-0.5" />
-                      <p>{room.dangerDescription}</p>
-                    </div>
+                    <div className="font-semibold mb-2 text-sm">{roomNameMap[room.id] || room.name}</div>
+                    
+                    {room.dangerDescription && (
+                      <div className="flex items-start gap-2 mb-2">
+                        <AlertTriangle className="w-4 h-4 text-yellow-400 flex-shrink-0 mt-0.5" />
+                        <p className="text-yellow-100">{room.dangerDescription}</p>
+                      </div>
+                    )}
+
+                    {hasItems && (
+                      <div className="mt-2 pt-2 border-t border-gray-700">
+                        <div className="flex items-center gap-1 mb-2 text-purple-300">
+                          <Package className="w-3 h-3" />
+                          <span className="font-medium">物资 ({itemStats.remaining}件剩余)</span>
+                        </div>
+                        <div className="flex flex-wrap gap-1">
+                          {itemStats.items.map((item) => (
+                            <div
+                              key={item.id}
+                              className={cn(
+                                'flex items-center gap-1 px-2 py-1 rounded text-xs',
+                                item.collected
+                                  ? 'bg-gray-700 text-gray-400 line-through'
+                                  : 'bg-purple-900/50 text-purple-200'
+                              )}
+                            >
+                              <span className={cn(item.collected && 'grayscale opacity-50')}>{item.emoji}</span>
+                              <span>{item.name}</span>
+                              {item.collected && <CheckCircle className="w-3 h-3 text-green-400" />}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                     <div className="absolute -top-2 left-1/2 transform -translate-x-1/2 w-0 h-0 border-l-8 border-r-8 border-b-8 border-transparent border-b-gray-900" />
                   </motion.div>
                 )}
@@ -249,6 +339,22 @@ export default function MapView({ onRoomClick }: MapViewProps) {
             </motion.div>
           );
         })}
+
+        <AnimatePresence>
+          {collectedNotification && (
+            <motion.div
+              initial={{ opacity: 0, y: 20, scale: 0.8 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -20, scale: 0.8 }}
+              className="absolute top-4 left-1/2 transform -translate-x-1/2 z-30"
+            >
+              <div className="flex items-center gap-2 bg-primary-500 text-white px-4 py-2 rounded-full shadow-lg">
+                <Sparkles className="w-4 h-4" />
+                <span className="font-medium">获得 {collectedNotification.emoji} {collectedNotification.itemName}</span>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
 
       <div className="mt-4 p-4 bg-white dark:bg-dark-800 rounded-xl border border-gray-200 dark:border-dark-700">
@@ -261,6 +367,15 @@ export default function MapView({ onRoomClick }: MapViewProps) {
             ? `你现在位于${rooms.find(r => r.id === currentRoom.id)?.name || currentRoom.name}。点击相邻房间进行移动。`
             : '尚未开始探索。'}
         </p>
+        {currentRoom && getRoomItemStats(currentRoom.id).total > 0 && (
+          <div className="mt-2 flex items-center gap-2 text-xs text-purple-600 dark:text-purple-400">
+            <Package className="w-4 h-4" />
+            <span>
+              本房间物资: {getRoomItemStats(currentRoom.id).remaining}/{getRoomItemStats(currentRoom.id).total} 件
+              {getRoomItemStats(currentRoom.id).remaining === 0 && ' (已全部收集)'}
+            </span>
+          </div>
+        )}
       </div>
     </div>
   );
